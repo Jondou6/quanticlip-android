@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+*.keystore
+*.jks
+native-test/out*.mp4
+native-test/*.h264
+native-test/*.aac
+dist/

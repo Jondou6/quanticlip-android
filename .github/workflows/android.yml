@@ -1,0 +1,126 @@
+# Builds QuantiClip for Android, runs the checks, walks through the app on a phone and a tablet emulator
+# (with a real screen recording), and on a tag makes the signed release.
+name: Android
+on:
+  push:
+    branches: [main]
+    tags: ['android-v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      firebase:
+        description: Also run the real recording test on Firebase Test Lab phones
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: File writer, crash repair and trimming (C++)
+        run: sudo apt-get install -y -qq ffmpeg >/dev/null && bash native-test/run.sh
+      - name: Build and unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuantiClip-debug
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
+
+  tour:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, api: 34, profile: pixel_7 }
+          - { name: tablet, api: 35, profile: pixel_tablet }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Tour and real recording on the ${{ matrix.name }} emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            ./gradlew --no-daemon connectedDebugAndroidTest || (adb pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots shots || true; exit 1)
+            adb pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots shots || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiClip-${{ matrix.name }}-pictures
+          path: |
+            shots
+            app/build/reports/androidTests
+            app/build/outputs/androidTest-results
+
+  firebase:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.firebase
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: QuantiClip-debug, path: apk }
+      - uses: google-github-actions/auth@v2
+        with: { credentials_json: '${{ secrets.FIREBASE_SA_KEY }}' }
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Real recording on physical phones
+        run: |
+          gcloud firebase test android run --project "${{ secrets.FIREBASE_PROJECT_ID }}" --type instrumentation \
+            --app apk/debug/app-debug.apk --test apk/androidTest/debug/app-debug-androidTest.apk \
+            --test-targets "class com.quantisheet.quanticast.RealRecording" \
+            --device model=shiba,version=34 --device model=oriole,version=33 \
+            --directories-to-pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots \
+            --timeout 10m --results-dir "quanticlip-${{ github.run_id }}"
+
+  release:
+    needs: [build, tour]
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Signed APK and App Bundle
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          QC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          QC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          QC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEY_B64" ]; then echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"; export QC_KEYSTORE="$RUNNER_TEMP/upload.jks"; else echo "::warning::No signing key: the release is signed with the debug key and can't go to Google Play"; fi
+          ./gradlew --no-daemon assembleRelease bundleRelease
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          mkdir dist && cp app/build/outputs/apk/release/app-release.apk "dist/QuantiClip-$v.apk" && cp app/build/outputs/bundle/release/app-release.aab "dist/QuantiClip-$v.aab"
+          git archive --format=zip --prefix="QuantiClip-Android-source-$v/" -o "dist/QuantiClip-Android-source-$v.zip" HEAD
+      - uses: actions/upload-artifact@v4
+        with: { name: QuantiClip-release, path: dist }

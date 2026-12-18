@@ -1,0 +1,142 @@
+package com.quantisheet.quanticast.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.quantisheet.quanticast.core.Store
+import kotlinx.coroutines.delay
+
+/** Three tabs in a floating capsule, as on iPhone. */
+@Composable
+fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxSize().background(p.page)) {
+        AnimatedContent(Store.tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
+            when (t) {
+                Store.Tab.Record -> RecordScreen(record, stop)
+                Store.Tab.Snap -> SnapScreen()
+                Store.Tab.Guide -> GuideScreen()
+            }
+        }
+        TabBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 10.dp))
+        Note(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp))
+    }
+    Store.problem?.let { why ->
+        AlertDialog(onDismissRequest = { Store.problem = null }, confirmButton = { TextAction("OK", strong = true) { Store.problem = null } },
+            text = { Text(why, style = Type.body, color = p.ink) }, containerColor = p.raised, shape = RoundedCornerShape(24.dp))
+    }
+}
+
+@Composable
+private fun TabBar(modifier: Modifier) {
+    val p = LocalPalette.current
+    Row(
+        modifier.shadow(24.dp, CircleShape, ambientColor = p.shadow, spotColor = p.shadow).clip(CircleShape).background(p.raised.copy(alpha = 0.97f))
+            .border(BorderStroke(0.75.dp, p.hairline), CircleShape).padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Tab(Store.Tab.Record, "Record", Glyph.Record)
+        Tab(Store.Tab.Snap, "Snap", Glyph.Snap)
+        Tab(Store.Tab.Guide, "Guide", Glyph.Guide)
+    }
+}
+
+@Composable
+private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    val p = LocalPalette.current; val on = Store.tab == t
+    val tint by animateColorAsState(if (on) Red else p.ink, spring(stiffness = 600f), label = "tint")
+    val bg by animateColorAsState(if (on) p.fill else p.fill.copy(alpha = 0f), spring(stiffness = 600f), label = "bg")
+    Column(
+        Modifier.width(92.dp).clip(CircleShape).background(bg).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { Store.tab = t }
+            .semantics { selected = on }.testTag("tab-$name").padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = tint)
+        Spacer(Modifier.height(3.dp))
+        Text(name, style = Type.caption, color = tint)
+    }
+}
+
+/** A short confirmation that slides in at the top, then goes. */
+@Composable
+private fun Note(modifier: Modifier) {
+    val p = LocalPalette.current; val n = Store.note
+    LaunchedEffect(n) { if (n != null) { delay(3500); Store.note = null } }
+    AnimatedVisibility(n != null, modifier, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
+        Row(
+            Modifier.shadow(18.dp, CircleShape, ambientColor = p.shadow, spotColor = p.shadow).clip(CircleShape).background(p.raised).border(BorderStroke(0.75.dp, p.hairline), CircleShape)
+                .padding(horizontal = 18.dp, vertical = 11.dp).testTag("note"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(20.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(0xFF34C759)), contentAlignment = Alignment.Center) { Icon(Glyph.Check, null, Modifier.size(14.dp), tint = androidx.compose.ui.graphics.Color.White) }
+            Spacer(Modifier.width(10.dp)); Text(n ?: "", style = Type.callout, color = p.ink)
+        }
+    }
+}
+
+/** The page under a large title, with room for the tab bar. */
+@Composable
+fun Page(title: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    val p = LocalPalette.current
+    androidx.compose.foundation.lazy.LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item {
+            Row(Modifier.widthMax().windowInsetsPadding(WindowInsets.statusBars).padding(top = 28.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = Type.large, color = p.ink, modifier = Modifier.weight(1f)); trailing()
+            }
+        }
+        content()
+    }
+}
+
+/** Pages read best at phone width, also on tablets. */
+fun Modifier.widthMax() = this.widthIn(max = 640.dp).fillMaxWidth()

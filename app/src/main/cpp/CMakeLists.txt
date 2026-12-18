@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(quanticore CXX)
+add_library(quanticore SHARED ccore.cpp jni.cpp)
+target_include_directories(quanticore PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(quanticore PRIVATE -O2 -Wall -Wno-unused-function)
+target_link_libraries(quanticore log)
+target_link_options(quanticore PRIVATE "-Wl,-z,max-page-size=16384")

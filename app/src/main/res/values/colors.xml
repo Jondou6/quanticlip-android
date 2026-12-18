@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="quanti_red">#D6302A</color>
+    <color name="page">#F5F5F7</color>
+    <color name="tile_top">#E8463E</color>
+    <color name="tile_bottom">#B81F1E</color>
+</resources>

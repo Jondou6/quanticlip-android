@@ -41,8 +41,7 @@ object Store {
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val known = HashMap<String, Recording>()
-    private var seen = HashSet<String>()
-    private var first = true
+    private var openNext: String? = null
 
     fun init(c: Context) {
         if (::app.isInitialized) return
@@ -71,11 +70,9 @@ object Store {
                     Recording(f, secs, f.length(), f.lastModified()).also { known[f.path + ":" + f.length() + ":" + f.lastModified()] = it }
                 }.sortedByDescending { it.at }
             }
-            val fresh = list.filter { it.file.path !in seen }
-            seen = list.map { it.file.path }.toHashSet()
             recordings = list
-            if (!first && fresh.isNotEmpty() && opened == null && Live.state.value == Live.State.Idle) { tab = Tab.Record; opened = fresh.first() }
-            first = false
+            // A recording that just ended opens by itself, ready to trim or share.
+            openNext?.let { path -> list.firstOrNull { it.file.path == path }?.let { tab = Tab.Record; opened = it; openNext = null } }
         }
     }
 
@@ -84,7 +81,7 @@ object Store {
         when (r) {
             is ScreenRecorder.Result.Failed -> problem = r.why
             ScreenRecorder.Result.Nothing -> problem = "Nothing was recorded. Tap Record, then Start, and stop it from the notification when you're done."
-            is ScreenRecorder.Result.Saved -> Unit
+            is ScreenRecorder.Result.Saved -> openNext = r.file.path
         }
         refresh()
     }

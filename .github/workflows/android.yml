@@ -93,21 +93,38 @@ jobs:
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.firebase
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with: { name: QuantiClip-debug, path: apk }
       - uses: google-github-actions/auth@v2
         with: { credentials_json: '${{ secrets.FIREBASE_SA_KEY }}' }
       - uses: google-github-actions/setup-gcloud@v2
+      - name: Physical phones on offer
+        run: gcloud firebase test android models list --project "${{ secrets.FIREBASE_PROJECT_ID }}" --filter="form=PHYSICAL" --format="table(id,name,manufacturer,supportedVersionIds.list())" || true
       - name: Real recording on physical phones
         run: |
+          set -o pipefail
           gcloud firebase test android run --project "${{ secrets.FIREBASE_PROJECT_ID }}" --type instrumentation \
             --app apk/debug/app-debug.apk --test apk/androidTest/debug/app-debug-androidTest.apk \
             --test-targets "class com.quantisheet.quanticast.RealRecording" \
             --device model=shiba,version=34 --device model=oriole,version=33 \
             --directories-to-pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots \
-            --timeout 10m --results-dir "quanticlip-${{ github.run_id }}"
+            --timeout 10m --results-dir "quanticlip-${{ github.run_id }}" 2>&1 | tee run.txt
+      - name: Keep the recordings and logs on a branch
+        if: always()
+        run: |
+          bucket=$(grep -oE 'gs://[^/ ]+' run.txt | head -1 || true)
+          mkdir -p out
+          [ -n "$bucket" ] && gsutil -m cp -r "$bucket/quanticlip-${{ github.run_id }}" out/ || true
+          find out -type f \( -name '*.mp4' -o -name 'logcat' -o -name '*.xml' -o -name '*.txt' \) -size -40M > keep.txt || true
+          cp run.txt out/ || true
+          cd out && git init -q && git checkout -q -b pictures-firebase && git add -A . && \
+            git -c user.name="QuantiClip CI" -c user.email="ci@users.noreply.github.com" commit -qm "Firebase run ${{ github.run_id }}" && \
+            git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pictures-firebase || true
 
   release:
     needs: [build, tour]

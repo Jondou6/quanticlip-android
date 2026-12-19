@@ -22,7 +22,7 @@ class MovieWriter(
     withSound: Boolean,
     surfaceInput: Boolean,
 ) {
-    private val h: Long = Native.writerOpen(file.path).also { if (it == 0L) throw IOException("The file couldn't be made. Check that this device has room.") }
+    private val h: Long = Native.writerOpen(file.path).also { if (it == 0L) throw IOException("The file couldn't be made. Check that this device has room."); writing.add(file.path) }
     private val video: MediaCodec
     val surface: Surface?
     private var sound: MediaCodec? = null
@@ -63,7 +63,7 @@ class MovieWriter(
             surface = if (surfaceInput) video.createInputSurface() else null
             video.start()
         } catch (e: Exception) {
-            sound?.release(); Native.writerFinish(h); file.delete()
+            sound?.release(); Native.writerFinish(h); file.delete(); writing.remove(file.path)
             throw IOException("The recorder couldn't start on this device (${e.message ?: e.javaClass.simpleName}).", e)
         }
     }
@@ -164,16 +164,21 @@ class MovieWriter(
         runCatching { video.stop() }; video.release(); surface?.release()
         sound?.let { runCatching { it.stop() }; it.release() }
         val closed = Native.writerFinish(h)
-        if (!started) { file.delete(); return if (failure != null) Ending.Failed else Ending.Nothing }
-        return when (Native.finish(file.path)) {
-            0, 1 -> if (closed && failure == null) Ending.Saved else Ending.Failed
-            2 -> { file.delete(); Ending.Nothing }
-            else -> Ending.Failed
-        }
+        try {
+            if (!started) { file.delete(); Log.w(TAG, "nothing was written: ${failure ?: "no pictures came"}"); return if (failure != null) Ending.Failed else Ending.Nothing }
+            val r = Native.finish(file.path); Log.i(TAG, "finished ${file.name}: closed=$closed finish=$r failure=$failure")
+            return when (r) {
+                0, 1 -> if (closed && failure == null) Ending.Saved else Ending.Failed
+                2 -> { file.delete(); Ending.Nothing }
+                else -> Ending.Failed
+            }
+        } finally { writing.remove(file.path) }
     }
 
     companion object {
         const val RATE = 48_000
+        /** Files still being written, which the recordings list must leave alone. */
+        val writing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private const val TAG = "QuantiClip"
         private fun bytes(b: ByteBuffer?): ByteArray { if (b == null) return ByteArray(0); val d = ByteArray(b.remaining()); b.duplicate().get(d); return d }
 

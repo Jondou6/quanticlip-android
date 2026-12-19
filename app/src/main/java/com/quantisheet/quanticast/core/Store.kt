@@ -63,7 +63,7 @@ object Store {
         val dir = recordingsDir(app); val busy = Live.busyFile?.path
         scope.launch {
             val list = withContext(Dispatchers.IO) {
-                (dir.listFiles() ?: emptyArray()).filter { it.extension == "mp4" && it.path != busy }.mapNotNull { f ->
+                (dir.listFiles() ?: emptyArray()).filter { it.extension == "mp4" && it.path != busy && it.path !in MovieWriter.writing }.mapNotNull { f ->
                     val key = f.path + ":" + f.length() + ":" + f.lastModified()
                     known[key]?.let { return@mapNotNull it }
                     when (Native.finish(f.path)) { 2 -> { f.delete(); return@mapNotNull null } }

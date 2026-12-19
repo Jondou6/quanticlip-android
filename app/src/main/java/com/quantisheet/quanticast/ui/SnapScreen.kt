@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Canvas
@@ -148,16 +149,16 @@ fun EditorScreen(image: Bitmap, done: ((Bitmap) -> Unit)?, close: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) { // all eight tools in view, no hidden scroll
                     Tool.entries.forEach { t ->
                         val on = e.tool == t
                         Column(
-                            Modifier.width(62.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.fill else Color.Transparent).clickable(role = Role.Tab) { e.choose(t) }
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) p.fill else Color.Transparent).clickable(role = Role.Tab) { e.choose(t) }
                                 .semantics { contentDescription = t.label; selected = on }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(toolIcon(t), null, Modifier.size(22.dp), tint = if (on) Red else p.ink)
-                            Spacer(Modifier.height(4.dp)); Text(t.label, style = Type.caption, color = if (on) Red else p.ink, maxLines = 1)
+                            Spacer(Modifier.height(4.dp)); Text(t.label, style = Type.caption.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = if (on) Red else p.ink, maxLines = 1, softWrap = false)
                         }
                     }
                 }

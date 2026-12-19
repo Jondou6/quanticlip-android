@@ -10,11 +10,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.click
@@ -58,7 +60,7 @@ class Tour {
     private fun chooserShown(): Boolean = device.wait(Until.hasObject(By.pkg("android").depth(0)), 12_000) || device.wait(Until.hasObject(By.res("android:id/resolver_list")), 3_000) || device.currentPackageName != InstrumentationRegistry.getInstrumentation().targetContext.packageName
 
     @Test fun recordings() {
-        waitFor(hasText("Recording sample")); photo("1-record")
+        waitFor(hasText("Recording sample"), 90_000); photo("1-record")
         compose.onNodeWithText("00:00:06", substring = true).assertExists()
         compose.onNodeWithText("Recording sample").performClick()
         waitFor(hasTestTag("from")); Thread.sleep(800); photo("2-player")
@@ -92,9 +94,9 @@ class Tour {
     @Test fun guide() {
         compose.onNodeWithTag("tab-Guide").performClick()
         waitFor(hasTestTag("step1")); photo("7-guide")
-        compose.onNodeWithTag("unmarked", useUnmergedTree = true).performTouchInput { click(Offset(width * 0.5f, height * 0.6f)) }
+        compose.onAllNodesWithTag("unmarked", useUnmergedTree = true).onFirst().performScrollTo().performTouchInput { click(Offset(width * 0.5f, height * 0.35f)) }
         waitFor(hasTestTag("marked"))
-        compose.onNodeWithTag("step2").performTextInput("Tap Save")
+        compose.onNodeWithTag("step2").performScrollTo().performTextInput("Tap Save")
         photo("8-guide-step")
         compose.onNodeWithTag("save").performClick()
         waitFor(hasTestTag("pdf")); compose.onNodeWithTag("pdf").performClick()

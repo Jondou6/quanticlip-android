@@ -12,7 +12,6 @@ import android.os.Build
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -52,7 +51,8 @@ class RealRecording {
         val c = inst.targetContext
         Store.prefs(c).edit().putBoolean("asked", true).putBoolean("mic", true).commit()
         val before = Store.recordingsDir(c).listFiles()?.map { it.name }?.toSet() ?: emptySet()
-        val scenario = ActivityScenario.launch<MainActivity>(Intent(c, MainActivity::class.java).setAction(MainActivity.RECORD))
+        // Started as the Quick Settings tile does. (ActivityScenario would wait for the app to be in front, but Android's question covers it.)
+        c.startActivity(Intent(c, MainActivity::class.java).setAction(MainActivity.RECORD).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         // Android's own question. Its wording differs between versions and makers.
         val start = Pattern.compile("(?i)(start now|start recording|start|begin|allow|share screen)")
         assertTrue("Android asks to start recording", device.wait(Until.hasObject(By.text(start).clickable(true)), 15_000) || device.wait(Until.hasObject(By.text(start)), 2_000))
@@ -96,7 +96,7 @@ class RealRecording {
         }
         assertTrue("playback reaches the end", ended.await(30, TimeUnit.SECONDS))
         assertEquals("plays without errors", null, error)
-        scenario.close()
+        device.pressHome()
         file.copyTo(File(c.getExternalFilesDir(null), "shots/real-recording.mp4").apply { parentFile?.mkdirs() }, overwrite = true)
     }
 

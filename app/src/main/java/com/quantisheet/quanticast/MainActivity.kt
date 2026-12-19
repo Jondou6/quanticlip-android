@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
         if (samples) Samples.on = true
         setContent { QuantiTheme { AppShell(record = ::record, stop = { RecordService.stop(this) }) } }
         lifecycleScope.launch {
-            if (samples) withContext(Dispatchers.IO) { Samples.fill(this@MainActivity) }
+            if (samples) { Samples.fillGuide(this@MainActivity); withContext(Dispatchers.IO) { Samples.fillRecording(this@MainActivity) } }
             Store.refresh()
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { Live.ended.collect { r -> if (r != null) { Live.ended.value = null; Store.arrived(r) } } }

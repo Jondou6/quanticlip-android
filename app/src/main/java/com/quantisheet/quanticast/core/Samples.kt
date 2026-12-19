@@ -39,18 +39,25 @@ object Samples {
         return b
     }
 
-    fun fill(c: Context) {
+    /** The guide part: on the main thread, since it changes what the screens show. */
+    fun fillGuide(c: Context) {
         on = true
-        val dir = Store.recordingsDir(c); dir.listFiles()?.forEach { it.delete() }
         Store.clearGuide()
         val p = page(c); Store.title = "Saving a bid"
         Store.addStep(p); Store.addStep(p)
         Store.steps[0] = Store.steps[0].copy(text = "Check the items"); Store.saveGuide()
-        write(File(dir, "Recording sample.mp4"), 6.0)
+    }
+
+    /** The recording part: a few seconds of encoding, so off the main thread. */
+    fun fillRecording(c: Context) {
+        val dir = Store.recordingsDir(c); dir.listFiles()?.forEach { it.delete() }
+        val t = System.nanoTime()
+        val e = runCatching { write(File(dir, "Recording sample.mp4"), 6.0) }.onFailure { android.util.Log.e("QuantiClip", "sample recording failed", it) }.getOrNull()
+        android.util.Log.i("QuantiClip", "sample recording: $e in ${(System.nanoTime() - t) / 1_000_000} ms")
     }
 
     /** Six seconds of a moving bar and a quiet tone, through MovieWriter. */
-    fun write(f: File, seconds: Double, w: Int = 384, h: Int = 832): MovieWriter.Ending {
+    fun write(f: File, seconds: Double, w: Int = 192, h: Int = 416): MovieWriter.Ending {
         val m = MovieWriter(f, w, h, 30, Quality.Small, withSound = true, surfaceInput = false)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val cv = Canvas(bmp); val px = IntArray(w * h)
         val bar = Paint().apply { color = Color.rgb(214, 48, 42) }
@@ -62,8 +69,8 @@ object Samples {
                 for (j in 0 until 1024) { val v = (sin(2 * PI * 440 * (soundFrames + j) / MovieWriter.RATE) * 3000).toInt(); for (ch in 0..1) { pcm[4 * j + 2 * ch] = v.toByte(); pcm[4 * j + 2 * ch + 1] = (v shr 8).toByte() } }
                 m.sound(pcm, pcm.size, start + soundFrames * 1_000_000L / MovieWriter.RATE); soundFrames += 1024
             }
-            cv.drawColor(Color.rgb(245, 245, 247)); val x = (i % 60) / 60f * (w - 60)
-            cv.drawRect(x, h / 2f - 30, x + 60, h / 2f + 30, bar)
+            cv.drawColor(Color.rgb(245, 245, 247)); val x = (i % 60) / 60f * (w - 40)
+            cv.drawRect(x, h / 2f - 20, x + 40, h / 2f + 20, bar)
             bmp.getPixels(px, 0, w, 0, 0, w, h); m.picture(px, us)
         }
         return m.finish()

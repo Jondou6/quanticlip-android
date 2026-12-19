@@ -62,6 +62,7 @@ class Tour {
     private fun chooserShown(): Boolean = device.wait(Until.hasObject(By.pkg("android").depth(0)), 12_000) || device.wait(Until.hasObject(By.res("android:id/resolver_list")), 3_000) || device.currentPackageName != InstrumentationRegistry.getInstrumentation().targetContext.packageName
 
     @Test fun recordings() {
+        waitFor(hasTestTag("tab-Record")); compose.onNodeWithTag("tab-Record").performClick() // the app remembers the last tab between tests
         waitFor(hasText("Recording sample"), 90_000); photo("1-record")
         compose.onNodeWithText("00:00:06", substring = true).assertExists()
         compose.onAllNodesWithText("Recording sample").onFirst().performClick()

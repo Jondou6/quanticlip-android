@@ -41,6 +41,8 @@ jobs:
   tour:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -70,6 +72,14 @@ jobs:
             adb logcat -c || true
             ./gradlew --no-daemon connectedDebugAndroidTest || (mkdir -p shots; adb pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots shots || true; adb logcat -d > shots/logcat.txt || true; grep -iE "QuantiClip|quanticore|AndroidRuntime|TestRunner.*(fail|error)|MediaProjection|CCodec.*rror" shots/logcat.txt | tail -150; exit 1)
             mkdir -p shots; adb pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots shots || true; adb logcat -d > shots/logcat.txt || true
+      - name: Keep the pictures on the pictures-${{ matrix.name }} branch
+        if: always() && github.event_name == 'push'
+        run: |
+          [ -d shots ] || exit 0
+          cd shots
+          git init -q -b "pictures-${{ matrix.name }}" && git add -A
+          git -c user.name="QuantiClip CI" -c user.email="ci@users.noreply.github.com" commit -qm "Pictures from run ${{ github.run_id }} (${{ github.sha }})"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "HEAD:pictures-${{ matrix.name }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -142,7 +142,8 @@ jobs:
       - name: Copy the files of run ${{ inputs.fetch }}
         run: |
           mkdir -p out
-          for b in $(gsutil ls -p "${{ secrets.FIREBASE_PROJECT_ID }}" | grep test-lab-); do gsutil -m cp -r "${b}quanticlip-${{ inputs.fetch }}" out/ || true; done
+          # Test Lab's default results bucket belongs to Google, so it isn't listed under the project; it stays the same for the project.
+          gsutil -m cp -r "gs://test-lab-2zha2rqvjh436-wxv81i81660yz/quanticlip-${{ inputs.fetch }}" out/ 2>&1 | tail -5
           find out -type f | head -100
           cd out && git init -q && git checkout -q -b pictures-firebase && git add -A . && \
             git -c user.name="QuantiClip CI" -c user.email="ci@users.noreply.github.com" commit -qm "Firebase run ${{ inputs.fetch }}" && \

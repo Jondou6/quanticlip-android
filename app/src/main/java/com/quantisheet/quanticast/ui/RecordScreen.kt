@@ -86,7 +86,8 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
                             Text(if (Store.mic) "Your voice is recorded with the screen" else "Only the screen and app sound", style = Type.footnote, color = p.soft)
                         }
                         Switch(Store.mic, { Store.setMicOn(it) }, enabled = !live, modifier = Modifier.testTag("mic"),
-                            colors = SwitchDefaults.colors(checkedTrackColor = Red, checkedThumbColor = Color.White, uncheckedThumbColor = Color.White, uncheckedTrackColor = p.fill, uncheckedBorderColor = Color.Transparent))
+                            colors = SwitchDefaults.colors(checkedTrackColor = Red, checkedThumbColor = Color.White, uncheckedThumbColor = Color.White, uncheckedTrackColor = p.fill, uncheckedBorderColor = Color.Transparent,
+                                disabledCheckedTrackColor = Red.copy(alpha = 0.55f), disabledCheckedThumbColor = Color.White, disabledUncheckedTrackColor = p.fill, disabledUncheckedThumbColor = Color.White.copy(alpha = 0.7f), disabledUncheckedBorderColor = Color.Transparent)) // still reads as on while locked during a recording
                     }
                     Spacer(Modifier.height(14.dp))
                     Hint(Glyph.Tile, "You can also start and stop from Quick Settings: swipe down twice, tap Edit, and add Record screen.", Modifier.fillMaxWidth())

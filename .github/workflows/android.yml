@@ -12,6 +12,10 @@ on:
         description: Also run the real recording test on Firebase Test Lab phones
         type: boolean
         default: false
+      fetch:
+        description: Only copy the files of an earlier Firebase run (its run id) to the pictures-firebase branch
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -117,7 +121,7 @@ jobs:
       - name: Keep the recordings and logs on a branch
         if: always()
         run: |
-          bucket=$(grep -oE 'gs://[^/ ]+' run.txt | head -1 || true)
+          bucket=$(grep -oE 'test-lab-[a-z0-9-]+' run.txt | head -1 || true); [ -n "$bucket" ] && bucket="gs://$bucket"
           mkdir -p out
           [ -n "$bucket" ] && gsutil -m cp -r "$bucket/quanticlip-${{ github.run_id }}" out/ || true
           find out -type f \( -name '*.mp4' -o -name 'logcat' -o -name '*.xml' -o -name '*.txt' \) -size -40M > keep.txt || true
@@ -125,6 +129,24 @@ jobs:
           cd out && git init -q && git checkout -q -b pictures-firebase && git add -A . && \
             git -c user.name="QuantiClip CI" -c user.email="ci@users.noreply.github.com" commit -qm "Firebase run ${{ github.run_id }}" && \
             git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pictures-firebase || true
+
+  firebase-files:
+    if: github.event_name == 'workflow_dispatch' && inputs.fetch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: google-github-actions/auth@v2
+        with: { credentials_json: '${{ secrets.FIREBASE_SA_KEY }}' }
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Copy the files of run ${{ inputs.fetch }}
+        run: |
+          mkdir -p out
+          for b in $(gsutil ls -p "${{ secrets.FIREBASE_PROJECT_ID }}" | grep test-lab-); do gsutil -m cp -r "${b}quanticlip-${{ inputs.fetch }}" out/ || true; done
+          find out -type f | head -100
+          cd out && git init -q && git checkout -q -b pictures-firebase && git add -A . && \
+            git -c user.name="QuantiClip CI" -c user.email="ci@users.noreply.github.com" commit -qm "Firebase run ${{ inputs.fetch }}" && \
+            git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pictures-firebase
 
   release:
     needs: [build, tour]

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
@@ -43,11 +44,12 @@ class Tour {
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
     @Before fun start() {
+        finishAll()
         val c = InstrumentationRegistry.getInstrumentation().targetContext
         scenario = ActivityScenario.launch(Intent(c, MainActivity::class.java).putExtra("samples", true))
     }
 
-    @After fun end() { device.pressHome(); scenario.close() }
+    @After fun end() { scenario.close(); finishAll() }
 
     private fun photo(name: String) {
         compose.waitForIdle(); Thread.sleep(600)
@@ -62,7 +64,7 @@ class Tour {
     @Test fun recordings() {
         waitFor(hasText("Recording sample"), 90_000); photo("1-record")
         compose.onNodeWithText("00:00:06", substring = true).assertExists()
-        compose.onNodeWithText("Recording sample").performClick()
+        compose.onAllNodesWithText("Recording sample").onFirst().performClick()
         waitFor(hasTestTag("from")); Thread.sleep(800); photo("2-player")
         val wide = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.width * 0.45f // past the key picture at 2 seconds
         compose.onNodeWithTag("from", useUnmergedTree = true).performTouchInput { swipe(center, Offset(center.x + wide, center.y), 500) }

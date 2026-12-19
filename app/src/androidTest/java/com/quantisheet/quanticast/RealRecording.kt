@@ -48,6 +48,7 @@ class RealRecording {
     private val device = UiDevice.getInstance(inst)
 
     @Test fun recordSaveAndPlay() {
+        finishAll()
         val c = inst.targetContext
         Store.prefs(c).edit().putBoolean("asked", true).putBoolean("mic", true).commit()
         val before = Store.recordingsDir(c).listFiles()?.map { it.name }?.toSet() ?: emptySet()
@@ -96,7 +97,7 @@ class RealRecording {
         }
         assertTrue("playback reaches the end", ended.await(30, TimeUnit.SECONDS))
         assertEquals("plays without errors", null, error)
-        device.pressHome()
+        finishAll()
         file.copyTo(File(c.getExternalFilesDir(null), "shots/real-recording.mp4").apply { parentFile?.mkdirs() }, overwrite = true)
     }
 

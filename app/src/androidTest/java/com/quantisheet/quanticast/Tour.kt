@@ -51,8 +51,13 @@ class Tour {
 
     @After fun end() { scenario.close(); finishAll() }
 
+    /** The emulator's own launcher sometimes stalls and Android asks whether to wait; that popup isn't ours, so wait it out. */
+    private fun clearSystemPopups() {
+        repeat(3) { device.findObject(By.text("Wait"))?.takeIf { device.hasObject(By.textContains("isn't responding")) }?.click() ?: return; Thread.sleep(500) }
+    }
+
     private fun photo(name: String) {
-        compose.waitForIdle(); Thread.sleep(600)
+        compose.waitForIdle(); Thread.sleep(600); clearSystemPopups()
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
         InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b -> File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }

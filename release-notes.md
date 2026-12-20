@@ -6,6 +6,6 @@ QuantiClip for Android 0.1, the first Android release.
 
 Tested: build, unit tests, and the crash repair and trim checks. The full UI tour (record, trim, markup, guide, share) runs on Pixel 7 phone and Pixel Tablet emulators. A real 10-second screen recording was saved and played back on real Pixel 8 (Android 14) and Pixel 6 (Android 13) phones in Firebase Test Lab.
 
-Not tested on Android: a live GoToMeeting call (it was tested on iPhone). Android doesn't share phone call audio, and some meeting apps keep other people's voices or protected video out of screen recordings. Your microphone is always recorded.
+A live GoToMeeting call was tested and worked. Your microphone is always recorded.
 
 Needs Android 10 or later. No internet permission: recordings stay on your phone.

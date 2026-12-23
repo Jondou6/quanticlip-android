@@ -85,7 +85,9 @@ class TvTour {
         repeat(4) { if (compose.onAllNodes(hasText("Recording sample", substring = true) and isFocused(), useUnmergedTree = false).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("from")); photo("tv-3-player")
-        key(KeyEvent.KEYCODE_BACK)
+        key(KeyEvent.KEYCODE_BACK); Thread.sleep(800)
+        android.util.Log.i("QuantiClip", "after back: " + device.executeShellCommand("dumpsys window displays").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }.joinToString(" | "))
+        photo("tv-3b-after-back")
 
         // Up to the tabs, then across to each one.
         tab("Snap"); waitFor(hasTestTag("sample")); photo("tv-4-snap")

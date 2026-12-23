@@ -72,6 +72,7 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(LocalWide provides wide, LocalTouch provides touch) {
         AnimatedContent(Store.tab, Modifier.onPreviewKeyEvent { e ->
             // With a remote, Up from anywhere near the top of a page reaches the tabs. Scrolling lists would otherwise keep the key.
+            if (e.type == KeyEventType.KeyDown) android.util.Log.i("QuantiClip", "key ${e.key} taken=${Arrows.taken}")
             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && !Arrows.taken) { if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { tabs.requestFocus() }; true } else false
         }, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
             when (t) {

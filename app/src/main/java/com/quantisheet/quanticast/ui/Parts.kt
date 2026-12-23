@@ -77,7 +77,8 @@ fun Modifier.press(source: MutableInteractionSource): Modifier {
 fun Modifier.ring(source: MutableInteractionSource, shape: androidx.compose.ui.graphics.Shape, color: Color = Red): Modifier {
     val on by source.collectIsFocusedAsState()
     val k by animateFloatAsState(if (on) 1.05f else 1f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift")
-    return this.scale(k).then(if (on) Modifier.border(BorderStroke(3.dp, color), shape) else Modifier)
+    // The same modifiers whether focused or not, so the focus itself is never rebuilt when the ring appears.
+    return this.scale(k).border(BorderStroke(3.dp, if (on) color else Color.Transparent), shape)
 }
 
 /** The capsule buttons. The red one is kept for the main action on a screen. */

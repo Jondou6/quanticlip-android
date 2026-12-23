@@ -86,17 +86,21 @@ class TvTour {
         key(KeyEvent.KEYCODE_DPAD_CENTER); compose.onNodeWithTag("mic").assertIsOn()
         photo("tv-2-mic-focused")
 
-        // Over to the recordings and open the sample.
+        // Up to the tabs, then across to each one.
+        tab("Snap"); waitFor(hasTestTag("sample")); photo("tv-4-snap")
+        tab("Guide"); waitFor(hasTestTag("step1")); photo("tv-5-guide")
+        tab("Record"); waitFor(hasText("Recording sample"))
+        // Down into the page, over to the recordings, and open the sample.
+        reach("record", KeyEvent.KEYCODE_DPAD_DOWN, 4)
         repeat(4) { if (compose.onAllNodes(hasText("Recording sample", substring = true) and isFocused(), useUnmergedTree = false).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("from")); photo("tv-3-player")
         key(KeyEvent.KEYCODE_BACK); Thread.sleep(800)
         android.util.Log.i("QuantiClip", "after back: " + device.executeShellCommand("dumpsys window displays").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }.joinToString(" | "))
         photo("tv-3b-after-back")
+        // After the player, the remote must still get around: up to the tabs and over to Snap.
+        tab("Snap"); waitFor(hasTestTag("sample"))
 
-        // Up to the tabs, then across to each one.
-        tab("Snap"); waitFor(hasTestTag("sample")); photo("tv-4-snap")
-        tab("Guide"); waitFor(hasTestTag("step1")); photo("tv-5-guide")
-        tab("Record"); waitFor(hasText("Recording sample"))
+
     }
 }

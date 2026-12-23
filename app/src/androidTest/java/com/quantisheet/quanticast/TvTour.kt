@@ -53,7 +53,11 @@ class TvTour {
     /** Presses [code] until [tag] has the focus, as a person would with the arrows. */
     private fun reach(tag: String, code: Int, tries: Int = 8) {
         repeat(tries) { if (focused(tag)) return; key(code) }
-        check(focused(tag)) { "$tag never got the focus" }
+        if (!focused(tag)) {
+            photo("tv-fail-$tag")
+            val now = compose.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().joinToString { it.config.toString() }
+            error("$tag never got the focus; focused now: [$now]")
+        }
     }
 
     @Test fun remote() {

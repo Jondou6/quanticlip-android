@@ -60,6 +60,17 @@ class TvTour {
         }
     }
 
+    private val tabs = listOf("Record", "Snap", "Guide")
+    private fun onTab() = tabs.firstOrNull { focused("tab-$it") }
+
+    /** Up to the tab bar, then left or right to [name], and select it. */
+    private fun tab(name: String) {
+        repeat(10) { if (onTab() == null) key(KeyEvent.KEYCODE_DPAD_UP) }
+        repeat(4) { val at = onTab() ?: return@repeat; if (at == name) return@repeat; key(if (tabs.indexOf(at) < tabs.indexOf(name)) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT) }
+        reach("tab-$name", KeyEvent.KEYCODE_DPAD_UP, 1)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+    }
+
     @Test fun remote() {
         waitFor(hasText("Recording sample"), 90_000)
         compose.waitUntil(5_000) { focused("record") } // the focus starts on Record
@@ -76,12 +87,9 @@ class TvTour {
         waitFor(hasTestTag("from")); photo("tv-3-player")
         key(KeyEvent.KEYCODE_BACK)
 
-        // Up to the tabs and across.
-        reach("tab-Record", KeyEvent.KEYCODE_DPAD_UP, 10)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(hasTestTag("sample")); photo("tv-4-snap")
-        reach("tab-Snap", KeyEvent.KEYCODE_DPAD_UP, 6)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(hasTestTag("step1")); photo("tv-5-guide")
+        // Up to the tabs, then across to each one.
+        tab("Snap"); waitFor(hasTestTag("sample")); photo("tv-4-snap")
+        tab("Guide"); waitFor(hasTestTag("step1")); photo("tv-5-guide")
+        tab("Record"); waitFor(hasText("Recording sample"))
     }
 }

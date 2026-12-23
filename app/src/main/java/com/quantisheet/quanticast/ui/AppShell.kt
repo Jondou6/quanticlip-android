@@ -69,8 +69,9 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(p.page)) {
     val wide = maxWidth >= 840.dp && maxWidth > maxHeight
     val tabs = remember { androidx.compose.ui.focus.FocusRequester() }
+    val entry = remember { androidx.compose.ui.focus.FocusRequester() }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    androidx.compose.runtime.CompositionLocalProvider(LocalWide provides wide, LocalTouch provides touch) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalWide provides wide, LocalTouch provides touch, LocalPageEntry provides entry) {
         AnimatedContent(Store.tab, Modifier.onPreviewKeyEvent { e ->
             // With a remote, Up from anywhere near the top of a page reaches the tabs. Scrolling lists would otherwise keep the key.
             if (e.type == KeyEventType.KeyDown) android.util.Log.i("QuantiClip", "key ${e.key} taken=${Arrows.taken}")
@@ -83,8 +84,8 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
             }
         }
         // On a wide, short screen the bar sits at the top beside the title, so it never covers the page.
-        if (wide) TabBar(tabs, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 18.dp))
-        else TabBar(tabs, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 10.dp))
+        if (wide) TabBar(tabs, entry, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 18.dp))
+        else TabBar(tabs, entry, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 10.dp))
         Note(Modifier.align(if (wide) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(if (wide) WindowInsets.navigationBars else WindowInsets.statusBars).padding(vertical = 12.dp))
     }
     }
@@ -95,7 +96,7 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
 }
 
 @Composable
-private fun TabBar(focus: androidx.compose.ui.focus.FocusRequester, modifier: Modifier) {
+private fun TabBar(focus: androidx.compose.ui.focus.FocusRequester, entry: androidx.compose.ui.focus.FocusRequester, modifier: Modifier) {
     val p = LocalPalette.current
     Row(
         modifier.shadow(12.dp, CircleShape, ambientColor = p.shadow, spotColor = p.shadow).clip(CircleShape).background(p.raised)
@@ -104,14 +105,14 @@ private fun TabBar(focus: androidx.compose.ui.focus.FocusRequester, modifier: Mo
     ) {
         // Left and right stay on the bar with a remote; plain focus search could jump down into the page.
         val each = remember { List(3) { androidx.compose.ui.focus.FocusRequester() } }
-        Tab(Store.Tab.Record, "Record", Glyph.Record, focus, each, 0)
-        Tab(Store.Tab.Snap, "Snap", Glyph.Snap, focus, each, 1)
-        Tab(Store.Tab.Guide, "Guide", Glyph.Guide, focus, each, 2)
+        Tab(Store.Tab.Record, "Record", Glyph.Record, focus, entry, each, 0)
+        Tab(Store.Tab.Snap, "Snap", Glyph.Snap, focus, entry, each, 1)
+        Tab(Store.Tab.Guide, "Guide", Glyph.Guide, focus, entry, each, 2)
     }
 }
 
 @Composable
-private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: androidx.compose.ui.focus.FocusRequester, each: List<androidx.compose.ui.focus.FocusRequester>, i: Int) {
+private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: androidx.compose.ui.focus.FocusRequester, entry: androidx.compose.ui.focus.FocusRequester, each: List<androidx.compose.ui.focus.FocusRequester>, i: Int) {
     val p = LocalPalette.current; val on = Store.tab == t
     val tint by animateColorAsState(if (on) Red else p.ink, spring(stiffness = 600f), label = "tint")
     val bg by animateColorAsState(if (on) p.fill else p.fill.copy(alpha = 0f), spring(stiffness = 600f), label = "bg")
@@ -123,6 +124,7 @@ private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.v
                 when (e.key) {
                     Key.DirectionLeft -> { if (i > 0) runCatching { each[i - 1].requestFocus() }; true }
                     Key.DirectionRight -> { if (i < each.lastIndex) runCatching { each[i + 1].requestFocus() }; true }
+                    Key.DirectionDown, Key.DirectionUp -> { runCatching { entry.requestFocus() }; true } // into the page (the bar sits at the top on a TV)
                     else -> false
                 }
             }

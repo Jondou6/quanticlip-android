@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -99,7 +100,7 @@ fun SnapScreen() {
             Panel(Modifier.widthMax(), padding = 28.dp) {
                 Lead(Glyph.Snap, "Mark up a screenshot", "Take it the usual way: press the power and volume down buttons together. Then choose it here to add arrows, boxes, text and numbers, or blur anything private.")
                 Spacer(Modifier.height(24.dp))
-                Pill("Choose a screenshot", Modifier.fillMaxWidth().testTag("choose"), primary = true, icon = Glyph.Photo) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                Pill("Choose a screenshot", Modifier.fillMaxWidth().focusRequester(LocalPageEntry.current).testTag("choose"), primary = true, icon = Glyph.Photo) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 Spacer(Modifier.height(10.dp))
                 Pill("Paste a picture", Modifier.fillMaxWidth(), icon = Glyph.Paste) {
                     val u = (c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri

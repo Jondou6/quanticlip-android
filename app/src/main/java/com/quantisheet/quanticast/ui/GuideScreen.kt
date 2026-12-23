@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -106,7 +107,7 @@ fun GuideScreen() {
 
     Page("Guide", trailing = {
         if (Store.steps.isNotEmpty()) Box {
-            Pill(if (making) "Making…" else "Save", Modifier.testTag("save"), primary = true, enabled = !making) { saving = true }
+            Pill(if (making) "Making…" else "Save", (if (Store.steps.isEmpty()) Modifier else Modifier.focusRequester(LocalPageEntry.current)).testTag("save"), primary = true, enabled = !making) { saving = true }
             DropdownMenu(saving, { saving = false }, shape = RoundedCornerShape(16.dp), containerColor = p.raised) {
                 DropdownMenuItem({ Text("PDF", style = Type.body) }, { saving = false; make("pdf") }, leadingIcon = { Icon(Glyph.Doc, null) }, modifier = Modifier.testTag("pdf"))
                 DropdownMenuItem({ Text("Word", style = Type.body) }, { saving = false; make("docx") }, leadingIcon = { Icon(Glyph.Doc, null) })
@@ -119,7 +120,7 @@ fun GuideScreen() {
                 Panel(Modifier.widthMax(), padding = 28.dp) {
                     Lead(Glyph.Guide, "Make a step-by-step guide", if (LocalTouch.current) "Take a screenshot at each step of your task. Then choose them here, in order, tap each one where people should tap, and say what to do." else "Take a screenshot at each step of your task. Then choose them here, in order, mark the spot people should select on each one, and say what to do.")
                     Spacer(Modifier.height(24.dp))
-                    Pill("Choose screenshots", Modifier.fillMaxWidth(), primary = true, icon = Glyph.Photo) { add() }
+                    Pill("Choose screenshots", Modifier.fillMaxWidth().focusRequester(LocalPageEntry.current), primary = true, icon = Glyph.Photo) { add() }
                 }
             }
         } else {

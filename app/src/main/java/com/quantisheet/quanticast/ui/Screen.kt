@@ -16,3 +16,6 @@ fun hasTouch(c: Context): Boolean {
     val tv = (c.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
     return !tv && c.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
 }
+
+/** The control a remote lands on when it comes down from the tabs, or back from the player: each page puts it on its main button. */
+val LocalPageEntry = staticCompositionLocalOf { androidx.compose.ui.focus.FocusRequester() }

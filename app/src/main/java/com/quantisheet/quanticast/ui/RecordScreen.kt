@@ -66,12 +66,18 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
     LaunchedEffect(Store.opened) { Store.opened?.let { open = it; Store.opened = null } }
 
     val wide = LocalWide.current; val touch = LocalTouch.current
-    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    val first = LocalPageEntry.current
     // With a remote there is no finger to show where to start, so the focus starts on Record.
     // ...and it goes back there when the player closes, once the window has the focus again.
     // A closed dialog can leave the page's own window without key focus, so the arrows do nothing; take it back first.
     val view = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(touch, open == null) { if (!touch && open == null) { delay(300); view.requestFocus(); runCatching { first.requestFocus() } } }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(touch, open == null) {
+        if (!touch && open == null) {
+            var waited = 0; while (!view.hasWindowFocus() && waited < 3000) { delay(50); waited += 50 }
+            delay(100); focusManager.clearFocus(force = true); view.requestFocus(); runCatching { first.requestFocus() }
+        }
+    }
     val press = if (touch) "Tap" else "Select"
 
     val controls: @Composable (Modifier) -> Unit = { m ->

@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -101,20 +102,24 @@ private fun TabBar(focus: androidx.compose.ui.focus.FocusRequester, modifier: Mo
             .border(BorderStroke(0.75.dp, p.hairline), CircleShape).padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Tab(Store.Tab.Record, "Record", Glyph.Record, focus)
-        Tab(Store.Tab.Snap, "Snap", Glyph.Snap, focus)
-        Tab(Store.Tab.Guide, "Guide", Glyph.Guide, focus)
+        // Left and right stay on the bar with a remote; plain focus search could jump down into the page.
+        val each = remember { List(3) { androidx.compose.ui.focus.FocusRequester() } }
+        Tab(Store.Tab.Record, "Record", Glyph.Record, focus, each, 0)
+        Tab(Store.Tab.Snap, "Snap", Glyph.Snap, focus, each, 1)
+        Tab(Store.Tab.Guide, "Guide", Glyph.Guide, focus, each, 2)
     }
 }
 
 @Composable
-private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: androidx.compose.ui.focus.FocusRequester) {
+private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: androidx.compose.ui.focus.FocusRequester, each: List<androidx.compose.ui.focus.FocusRequester>, i: Int) {
     val p = LocalPalette.current; val on = Store.tab == t
     val tint by animateColorAsState(if (on) Red else p.ink, spring(stiffness = 600f), label = "tint")
     val bg by animateColorAsState(if (on) p.fill else p.fill.copy(alpha = 0f), spring(stiffness = 600f), label = "bg")
     val src = remember { MutableInteractionSource() }
     Column(
-        Modifier.width(92.dp).then(if (on) Modifier.focusRequester(focus) else Modifier).ring(src, CircleShape).clip(CircleShape).background(bg).clickable(src, null, role = Role.Tab) { Store.tab = t }
+        Modifier.width(92.dp).then(if (on) Modifier.focusRequester(focus) else Modifier).focusRequester(each[i])
+            .focusProperties { left = if (i > 0) each[i - 1] else androidx.compose.ui.focus.FocusRequester.Cancel; right = if (i < each.lastIndex) each[i + 1] else androidx.compose.ui.focus.FocusRequester.Cancel }
+            .ring(src, CircleShape).clip(CircleShape).background(bg).clickable(src, null, role = Role.Tab) { Store.tab = t }
             .semantics { selected = on }.testTag("tab-$name").padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

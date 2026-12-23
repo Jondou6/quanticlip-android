@@ -1,0 +1,83 @@
+package com.quantisheet.quanticast
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.view.KeyEvent
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import com.quantisheet.quanticast.ui.hasTouch
+import org.junit.After
+import org.junit.Assume.assumeFalse
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Drives the app with nothing but a TV remote's keys, as on Android TV, and saves a picture of each screen. */
+@RunWith(AndroidJUnit4::class)
+class TvTour {
+    @get:Rule val compose = createEmptyComposeRule()
+    private lateinit var scenario: ActivityScenario<MainActivity>
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+
+    @Before fun start() {
+        val c = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeFalse("only on a TV", hasTouch(c))
+        finishAll()
+        scenario = ActivityScenario.launch(Intent(c, MainActivity::class.java).putExtra("samples", true))
+    }
+
+    @After fun end() { if (::scenario.isInitialized) scenario.close(); finishAll() }
+
+    private fun photo(name: String) {
+        compose.waitForIdle(); Thread.sleep(700)
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
+        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b -> File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+
+    private fun waitFor(m: SemanticsMatcher, ms: Long = 30_000) = compose.waitUntil(ms) { compose.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun focused(tag: String) = compose.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+    private fun key(code: Int) { device.pressKeyCode(code); compose.waitForIdle(); Thread.sleep(250) }
+
+    /** Presses [code] until [tag] has the focus, as a person would with the arrows. */
+    private fun reach(tag: String, code: Int, tries: Int = 8) {
+        repeat(tries) { if (focused(tag)) return; key(code) }
+        check(focused(tag)) { "$tag never got the focus" }
+    }
+
+    @Test fun remote() {
+        waitFor(hasText("Recording sample"), 90_000)
+        compose.waitUntil(5_000) { focused("record") } // the focus starts on Record
+        photo("tv-1-record")
+
+        reach("mic", KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_CENTER); compose.onNodeWithTag("mic").assertIsOff()
+        key(KeyEvent.KEYCODE_DPAD_CENTER); compose.onNodeWithTag("mic").assertIsOn()
+        photo("tv-2-mic-focused")
+
+        // Over to the recordings and open the sample.
+        repeat(4) { if (compose.onAllNodes(hasText("Recording sample", substring = true) and isFocused(), useUnmergedTree = false).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("from")); photo("tv-3-player")
+        key(KeyEvent.KEYCODE_BACK)
+
+        // Up to the tabs and across.
+        reach("tab-Record", KeyEvent.KEYCODE_DPAD_UP, 10)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("sample")); photo("tv-4-snap")
+        reach("tab-Snap", KeyEvent.KEYCODE_DPAD_UP, 6)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("step1")); photo("tv-5-guide")
+    }
+}

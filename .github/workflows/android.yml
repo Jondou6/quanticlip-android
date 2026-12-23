@@ -52,8 +52,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: phone, api: 34, profile: pixel_7 }
-          - { name: tablet, api: 35, profile: pixel_tablet }
+          - { name: phone, api: 34, profile: pixel_7, target: google_apis, arch: x86_64, tests: '' }
+          - { name: tablet, api: 35, profile: pixel_tablet, target: google_apis, arch: x86_64, tests: '' }
+          - { name: tv, api: 34, profile: tv_1080p, target: android-tv, arch: x86, tests: '-Pandroid.testInstrumentationRunnerArguments.class=com.quantisheet.quanticast.TvTour' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -67,15 +68,15 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
-          arch: x86_64
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             adb logcat -c || true
             adb shell settings put global hide_error_dialogs 1 || true # the emulator's own launcher sometimes stalls; keep its popup out of the pictures
-            ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || (mkdir -p shots; adb pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots shots || true; adb logcat -d > shots/logcat.txt || true; grep -iE "QuantiClip|quanticore|AndroidRuntime|TestRunner.*(fail|error)|MediaProjection|CCodec.*rror" shots/logcat.txt | tail -150; exit 1)
+            ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true ${{ matrix.tests }} || (mkdir -p shots; adb pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots shots || true; adb logcat -d > shots/logcat.txt || true; grep -iE "QuantiClip|quanticore|AndroidRuntime|TestRunner.*(fail|error)|MediaProjection|CCodec.*rror" shots/logcat.txt | tail -150; exit 1)
             mkdir -p shots; adb pull /sdcard/Android/data/com.quantisheet.quanticast/files/shots shots || true; adb logcat -d > shots/logcat.txt || true
       - name: Keep the pictures on the pictures-${{ matrix.name }} branch
         if: always() && github.event_name == 'push'

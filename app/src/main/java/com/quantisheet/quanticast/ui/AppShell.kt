@@ -56,7 +56,11 @@ import kotlinx.coroutines.delay
 @Composable
 fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.fillMaxSize().background(p.page)) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val touch = remember { hasTouch(c) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(p.page)) {
+    val wide = maxWidth >= 840.dp && maxWidth > maxHeight
+    androidx.compose.runtime.CompositionLocalProvider(LocalWide provides wide, LocalTouch provides touch) {
         AnimatedContent(Store.tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
             when (t) {
                 Store.Tab.Record -> RecordScreen(record, stop)
@@ -64,8 +68,11 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
                 Store.Tab.Guide -> GuideScreen()
             }
         }
-        TabBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 10.dp))
-        Note(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp))
+        // On a wide, short screen the bar sits at the top beside the title, so it never covers the page.
+        if (wide) TabBar(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 18.dp))
+        else TabBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 10.dp))
+        Note(Modifier.align(if (wide) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(if (wide) WindowInsets.navigationBars else WindowInsets.statusBars).padding(vertical = 12.dp))
+    }
     }
     Store.problem?.let { why ->
         AlertDialog(onDismissRequest = { Store.problem = null }, confirmButton = { TextAction("OK", strong = true) { Store.problem = null } },
@@ -77,7 +84,7 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
 private fun TabBar(modifier: Modifier) {
     val p = LocalPalette.current
     Row(
-        modifier.shadow(24.dp, CircleShape, ambientColor = p.shadow, spotColor = p.shadow).clip(CircleShape).background(p.raised.copy(alpha = 0.97f))
+        modifier.shadow(12.dp, CircleShape, ambientColor = p.shadow, spotColor = p.shadow).clip(CircleShape).background(p.raised)
             .border(BorderStroke(0.75.dp, p.hairline), CircleShape).padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -92,8 +99,9 @@ private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.v
     val p = LocalPalette.current; val on = Store.tab == t
     val tint by animateColorAsState(if (on) Red else p.ink, spring(stiffness = 600f), label = "tint")
     val bg by animateColorAsState(if (on) p.fill else p.fill.copy(alpha = 0f), spring(stiffness = 600f), label = "bg")
+    val src = remember { MutableInteractionSource() }
     Column(
-        Modifier.width(92.dp).clip(CircleShape).background(bg).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { Store.tab = t }
+        Modifier.width(92.dp).ring(src, CircleShape).clip(CircleShape).background(bg).clickable(src, null, role = Role.Tab) { Store.tab = t }
             .semantics { selected = on }.testTag("tab-$name").padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -122,15 +130,15 @@ private fun Note(modifier: Modifier) {
 
 /** The page under a large title, with room for the tab bar. */
 @Composable
-fun Page(title: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    val p = LocalPalette.current
+fun Page(title: String, modifier: Modifier = Modifier, wideContent: Boolean = false, trailing: @Composable () -> Unit = {}, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    val p = LocalPalette.current; val wide = LocalWide.current
     androidx.compose.foundation.lazy.LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = if (wide) 40.dp else 120.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item {
-            Row(Modifier.widthMax().windowInsetsPadding(WindowInsets.statusBars).padding(top = 28.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row((if (wide && wideContent) Modifier.widthWide() else Modifier.widthMax()).windowInsetsPadding(WindowInsets.statusBars).padding(top = 28.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = Type.large, color = p.ink, modifier = Modifier.weight(1f)); trailing()
             }
         }
@@ -140,3 +148,6 @@ fun Page(title: String, modifier: Modifier = Modifier, trailing: @Composable () 
 
 /** Pages read best at phone width, also on tablets. */
 fun Modifier.widthMax() = this.widthIn(max = 640.dp).fillMaxWidth()
+
+/** Two columns side by side on a wide screen. */
+fun Modifier.widthWide() = this.widthIn(max = 1080.dp).fillMaxWidth()

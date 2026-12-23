@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +57,7 @@ fun Panel(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Composab
     val p = LocalPalette.current
     Column(
         modifier
-            .shadow(if (p.dark) 0.dp else 14.dp, Card, ambientColor = p.shadow, spotColor = p.shadow)
+            .shadow(if (p.dark) 0.dp else 6.dp, Card, ambientColor = p.shadow, spotColor = p.shadow)
             .clip(Card).background(p.card).border(BorderStroke(0.75.dp, p.hairline), Card)
             .padding(padding),
         content = content,
@@ -71,13 +72,21 @@ fun Modifier.press(source: MutableInteractionSource): Modifier {
     return this.scale(k)
 }
 
+/** Where the remote's focus is: the control lifts a little and gets a clear ring, as on a TV. */
+@Composable
+fun Modifier.ring(source: MutableInteractionSource, shape: androidx.compose.ui.graphics.Shape, color: Color = Red): Modifier {
+    val on by source.collectIsFocusedAsState()
+    val k by animateFloatAsState(if (on) 1.05f else 1f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift")
+    return this.scale(k).then(if (on) Modifier.border(BorderStroke(3.dp, color), shape) else Modifier)
+}
+
 /** The capsule buttons. The red one is kept for the main action on a screen. */
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, primary: Boolean = false, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current; val src = remember { MutableInteractionSource() }; val haptic = LocalHapticFeedback.current
     val bg = if (primary) Modifier.background(Brush.verticalGradient(listOf(RedTop, RedBottom))) else Modifier.background(p.fill)
     Row(
-        modifier.press(src).alpha(if (enabled) 1f else 0.4f)
+        modifier.press(src).ring(src, CircleShape, if (primary) p.ink else Red).alpha(if (enabled) 1f else 0.4f)
             .then(if (primary && !p.dark) Modifier.shadow(10.dp, CircleShape, ambientColor = Red.copy(alpha = 0.35f), spotColor = Red.copy(alpha = 0.45f)) else Modifier)
             .clip(CircleShape).then(bg)
             .then(if (primary) Modifier.border(BorderStroke(0.75.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent))), CircleShape) else Modifier)
@@ -96,7 +105,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, primary: Boolean = false, 
 fun Round(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = LocalPalette.current.ink, filled: Boolean = true, size: Dp = 40.dp, onClick: () -> Unit) {
     val p = LocalPalette.current; val src = remember { MutableInteractionSource() }
     Box(
-        modifier.press(src).size(size).clip(CircleShape).then(if (filled) Modifier.background(p.fill) else Modifier)
+        modifier.press(src).ring(src, CircleShape).size(size).clip(CircleShape).then(if (filled) Modifier.background(p.fill) else Modifier)
             .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick).alpha(if (enabled) 1f else 0.32f)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -106,7 +115,8 @@ fun Round(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabl
 /** Plain text that acts as a button, as in a toolbar. */
 @Composable
 fun TextAction(text: String, modifier: Modifier = Modifier, color: Color = Red, strong: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(text, style = if (strong) Type.headline else Type.body, color = color, modifier = modifier.alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
+    val src = remember { MutableInteractionSource() }
+    Text(text, style = if (strong) Type.headline else Type.body, color = color, modifier = modifier.ring(src, RoundedCornerShape(8.dp)).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(8.dp)).clickable(src, androidx.compose.foundation.LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
 }
 
 @Composable

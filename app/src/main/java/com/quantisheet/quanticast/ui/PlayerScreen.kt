@@ -1,5 +1,9 @@
 package com.quantisheet.quanticast.ui
 
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.focusable
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -99,7 +103,7 @@ fun PlayerScreen(r: Store.Recording, close: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             TrimBar(r.seconds, a, b, { movie?.snap(it) ?: it }, { a = it; seek(it) }, { b = it; seek(it) })
             Spacer(Modifier.height(10.dp))
-            Text(if (cut) "Keeping ${Plan.clock(a)} to ${Plan.clock(b)}" else "Drag the red handles to trim", style = Type.callout.copy(fontFeatureSettings = "tnum"), color = p.soft, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(if (cut) "Keeping ${Plan.clock(a)} to ${Plan.clock(b)}" else if (LocalTouch.current) "Drag the red handles to trim" else "Select a red handle, then press left or right to trim", style = Type.callout.copy(fontFeatureSettings = "tnum"), color = p.soft, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(16.dp))
             if (!cut) Pill("Save to gallery", Modifier.fillMaxWidth().testTag("gallery"), primary = true, icon = Glyph.Save) { player.pause(); Store.saveToGallery(r.file); close() }
             else Pill(if (busy) "Saving…" else "Save trimmed copy", Modifier.fillMaxWidth().testTag("trim"), primary = true, enabled = !busy) {
@@ -131,13 +135,24 @@ fun TrimBar(length: Double, a: Double, b: Double, snap: (Double) -> Double, setA
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(p.fill))
         Box(Modifier.offset { IntOffset((hp + x(a)).roundToInt(), 0) }.width(with(d) { maxOf(2f, x(b) - x(a)).toDp() }).fillMaxHeight().background(Red.copy(alpha = 0.2f)))
         var startA by remember { mutableDoubleStateOf(0.0) }; var startB by remember { mutableDoubleStateOf(0.0) }; var moved by remember { mutableDoubleStateOf(0.0) }
-        Handle(Modifier.offset { IntOffset(x(a).roundToInt(), 0) }.testTag("from").semantics { contentDescription = "Start" }.pointerInput(length) {
+        // With a remote: focus a handle and press left or right. The start moves a whole key picture (2 seconds) at a time.
+        Handle(Modifier.offset { IntOffset(x(a).roundToInt(), 0) }.arrows { dir -> val v = cs((ca + dir * 2.0).coerceIn(0.0, length)); if (v < cb - 0.2 && v != ca) { sa(v); true } else false }.testTag("from").semantics { contentDescription = "Start" }.pointerInput(length) {
             detectDragGestures(onDragStart = { startA = ca; moved = 0.0 }) { ch, drag -> ch.consume(); moved += drag.x; val v = cs(t(x(startA) + moved.toFloat())); if (v < cb - 0.2) sa(v) }
         }, handle)
-        Handle(Modifier.offset { IntOffset((hp + x(b)).roundToInt(), 0) }.testTag("to").semantics { contentDescription = "End" }.pointerInput(length) {
+        Handle(Modifier.offset { IntOffset((hp + x(b)).roundToInt(), 0) }.arrows { dir -> val v = (cb + dir * 1.0).coerceIn(0.0, length); if (v > ca + 0.2 && v != cb) { sb(v); true } else false }.testTag("to").semantics { contentDescription = "End" }.pointerInput(length) {
             detectDragGestures(onDragStart = { startB = cb; moved = 0.0 }) { ch, drag -> ch.consume(); moved += drag.x; val v = t(x(startB) + moved.toFloat()); if (v > ca + 0.2) sb(v) }
         }, handle)
     }
+}
+
+/** Left and right arrows on a focused control; [move] gets -1 or 1 and says whether it used the key. */
+@Composable
+private fun Modifier.arrows(move: (Int) -> Boolean): Modifier {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    return this.ring(src, RoundedCornerShape(8.dp), LocalPalette.current.ink).onKeyEvent { e ->
+        if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
+        else when (e.key) { androidx.compose.ui.input.key.Key.DirectionLeft -> move(-1); androidx.compose.ui.input.key.Key.DirectionRight -> move(1); else -> false }
+    }.focusable(interactionSource = src)
 }
 
 @Composable

@@ -47,6 +47,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -112,7 +116,7 @@ fun GuideScreen() {
         if (Store.steps.isEmpty()) {
             item {
                 Panel(Modifier.widthMax(), padding = 28.dp) {
-                    Lead(Glyph.Guide, "Make a step-by-step guide", "Take a screenshot at each step of your task. Then choose them here, in order, tap each one where people should tap, and say what to do.")
+                    Lead(Glyph.Guide, "Make a step-by-step guide", if (LocalTouch.current) "Take a screenshot at each step of your task. Then choose them here, in order, tap each one where people should tap, and say what to do." else "Take a screenshot at each step of your task. Then choose them here, in order, mark the spot people should select on each one, and say what to do.")
                     Spacer(Modifier.height(24.dp))
                     Pill("Choose screenshots", Modifier.fillMaxWidth(), primary = true, icon = Glyph.Photo) { add() }
                 }
@@ -122,7 +126,7 @@ fun GuideScreen() {
                 Column(Modifier.widthMax()) {
                     Field(Store.title, { Store.title = it; Store.saveGuide() }, "Title", Type.title, Modifier.testTag("title"))
                     Spacer(Modifier.height(6.dp))
-                    Text("Tap a picture to mark the spot to tap.", style = Type.footnote, color = p.soft, modifier = Modifier.padding(start = 2.dp, bottom = 16.dp))
+                    Text(if (LocalTouch.current) "Tap a picture to mark the spot to tap." else "Select a picture to mark the spot, then move it with the arrows.", style = Type.footnote, color = p.soft, modifier = Modifier.padding(start = 2.dp, bottom = 16.dp))
                 }
             }
             itemsIndexed(Store.steps, key = { _, s -> s.id }) { i, s ->
@@ -179,18 +183,40 @@ private fun StepCard(i: Int, s: Store.Step, edit: () -> Unit) {
     }
 }
 
+/** Step pictures already decoded, so scrolling back up doesn't decode them again. */
+private object Thumbs : android.util.LruCache<String, Bitmap>(48 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+}
+
 @Composable
 private fun StepPicture(s: Store.Step, tap: (Double, Double) -> Unit) {
     val p = LocalPalette.current; val d = LocalDensity.current
-    val img by produceState<Bitmap?>(null, s.id, s.version) {
-        value = withContext(Dispatchers.IO) {
+    val key = "${s.id}:${s.version}"
+    val img by produceState(Thumbs.get(key), key) {
+        if (value == null) value = withContext(Dispatchers.IO) {
             val o = BitmapFactory.Options().apply { inSampleSize = maxOf(1, s.width / 1000) }
-            BitmapFactory.decodeFile(Store.picture(s).path, o)
+            BitmapFactory.decodeFile(Store.picture(s).path, o)?.also { Thumbs.put(key, it) }
         }
     }
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     BoxWithConstraints(
         Modifier.fillMaxWidth().heightIn(max = 440.dp).aspectRatio(s.width.toFloat() / maxOf(1, s.height), matchHeightConstraintsFirst = true)
             .clip(RoundedCornerShape(12.dp)).border(BorderStroke(0.75.dp, p.hairline), RoundedCornerShape(12.dp)).background(p.fill)
+            .ring(src, RoundedCornerShape(12.dp))
+            // With a remote: the arrows move the spot and the centre button puts it in the middle.
+            .onKeyEvent { e ->
+                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
+                val x = s.x ?: 0.5; val y = s.y ?: 0.5; val step = 0.04
+                when (e.key) {
+                    androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter -> { tap(x, y); true }
+                    androidx.compose.ui.input.key.Key.DirectionLeft -> if (s.x == null) false else { tap((x - step).coerceIn(0.0, 1.0), y); true }
+                    androidx.compose.ui.input.key.Key.DirectionRight -> if (s.x == null) false else { tap((x + step).coerceIn(0.0, 1.0), y); true }
+                    androidx.compose.ui.input.key.Key.DirectionUp -> if (s.x == null || y - step < 0) false else { tap(x, y - step); true }
+                    androidx.compose.ui.input.key.Key.DirectionDown -> if (s.x == null || y + step > 1) false else { tap(x, y + step); true }
+                    else -> false
+                }
+            }
+            .focusable(interactionSource = src)
             .pointerInput(s.id) { detectTapGestures { o -> tap((o.x / size.width).toDouble().coerceIn(0.0, 1.0), (o.y / size.height).toDouble().coerceIn(0.0, 1.0)) } }
             .semantics { contentDescription = if (s.x == null) "Picture, no spot marked" else "Picture, spot marked" }.testTag(if (s.x == null) "unmarked" else "marked"),
     ) {

@@ -9,6 +9,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,53 +65,78 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
     var open by remember { mutableStateOf<Store.Recording?>(null) }
     LaunchedEffect(Store.opened) { Store.opened?.let { open = it; Store.opened = null } }
 
-    Page("QuantiClip") {
-        item {
-            Panel(Modifier.widthMax(), padding = 24.dp) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (live) "Recording" else "Ready to record", style = Type.title, color = if (live) Red else p.ink)
-                    if (live) { Spacer(Modifier.height(4.dp)); Elapsed((state as Live.State.Recording).since) }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (live) "Tap Stop here or in the notification when you're done. The recording then appears below."
-                        else "Tap Record, then Start. It records everything on your screen, in every app, until you stop it.",
-                        style = Type.callout, color = p.soft, textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    RecordButton(live, busy) { if (live) stop() else record(Store.mic) }
-                    Spacer(Modifier.height(22.dp))
-                    Divider()
-                    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (Store.mic) Glyph.Mic else Glyph.MicOff, null, Modifier.size(22.dp), tint = if (Store.mic) Red else p.soft)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Microphone", style = Type.headline, color = p.ink)
-                            Text(if (Store.mic) "Your voice is recorded with the screen" else "Only the screen and app sound", style = Type.footnote, color = p.soft)
-                        }
-                        Switch(Store.mic, { Store.setMicOn(it) }, enabled = !live, modifier = Modifier.testTag("mic"),
-                            colors = SwitchDefaults.colors(checkedTrackColor = Red, checkedThumbColor = Color.White, uncheckedThumbColor = Color.White, uncheckedTrackColor = p.fill, uncheckedBorderColor = Color.Transparent,
-                                disabledCheckedTrackColor = Red.copy(alpha = 0.55f), disabledCheckedThumbColor = Color.White, disabledUncheckedTrackColor = p.fill, disabledUncheckedThumbColor = Color.White.copy(alpha = 0.7f), disabledUncheckedBorderColor = Color.Transparent)) // still reads as on while locked during a recording
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Hint(Glyph.Tile, "You can also start and stop from Quick Settings: swipe down twice, tap Edit, and add Record screen.", Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(10.dp))
-                    Hint(Glyph.Info, "Phone calls and the other people in most meeting apps aren't shared by Android, and some apps hide protected video. Your microphone is still recorded.", Modifier.fillMaxWidth())
-                }
+    val wide = LocalWide.current; val touch = LocalTouch.current
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    // With a remote there is no finger to show where to start, so the focus starts on Record.
+    LaunchedEffect(touch) { if (!touch) runCatching { delay(150); first.requestFocus() } }
+    val press = if (touch) "Tap" else "Select"
+
+    val controls: @Composable (Modifier) -> Unit = { m ->
+        Panel(m, padding = 24.dp) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (live) "Recording" else "Ready to record", style = Type.title, color = if (live) Red else p.ink)
+                if (live) { Spacer(Modifier.height(4.dp)); Elapsed((state as Live.State.Recording).since) }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (live) "$press Stop here or in the notification when you're done. The recording then appears ${if (wide) "beside this" else "below"}."
+                    else "$press Record, then Start. It records everything on your screen, in every app, until you stop it.",
+                    style = Type.callout, color = p.soft, textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(22.dp))
+                RecordButton(live, busy, Modifier.focusRequester(first)) { if (live) stop() else record(Store.mic) }
+                Spacer(Modifier.height(22.dp))
+                Divider()
+                MicRow(live)
+                Spacer(Modifier.height(14.dp))
+                if (touch) { Hint(Glyph.Tile, "You can also start and stop from Quick Settings: swipe down twice, tap Edit, and add Record screen.", Modifier.fillMaxWidth()); Spacer(Modifier.height(10.dp)) }
+                Hint(Glyph.Info, "Phone calls and the other people in most meeting apps aren't shared by Android, and some apps hide protected video. Your microphone is still recorded.", Modifier.fillMaxWidth())
             }
         }
-        item {
-            Column(Modifier.widthMax().padding(top = 30.dp)) {
-                SectionLabel("Recordings")
+    }
+    val list: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
+            SectionLabel("Recordings")
+            if (Store.recordings.isEmpty()) Text("Your recordings appear here, ready to play, trim, save to your gallery or share.", style = Type.footnote, color = p.soft, modifier = Modifier.padding(horizontal = 4.dp))
+            else {
+                Panel(Modifier.fillMaxWidth(), padding = 0.dp) { Store.recordings.forEachIndexed { i, r -> if (i > 0) Divider(Modifier.padding(start = 64.dp)); RecordingRow(r) { open = r } } }
+                Text("$press one to play, trim, save to your gallery or share it.", style = Type.footnote, color = p.soft, modifier = Modifier.padding(start = 4.dp, top = 10.dp))
             }
         }
-        if (Store.recordings.isEmpty()) item {
-            Text("Your recordings appear here, ready to play, trim, save to your gallery or share.", style = Type.footnote, color = p.soft, modifier = Modifier.widthMax().padding(horizontal = 4.dp))
+    }
+
+    Page("QuantiClip", wideContent = true) {
+        if (wide) item {
+            // Side by side on a TV or a sideways tablet, so nothing hides below the fold.
+            Row(Modifier.widthWide(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
+                controls(Modifier.weight(1.1f)); list(Modifier.weight(1f))
+            }
         } else {
-            item { Panel(Modifier.widthMax(), padding = 0.dp) { Store.recordings.forEachIndexed { i, r -> if (i > 0) Divider(Modifier.padding(start = 64.dp)); RecordingRow(r) { open = r } } } }
-            item { Text("Tap one to play, trim, save to your gallery or share it.", style = Type.footnote, color = p.soft, modifier = Modifier.widthMax().padding(start = 4.dp, top = 10.dp)) }
+            item { controls(Modifier.widthMax()) }
+            item { list(Modifier.widthMax().padding(top = 30.dp)) }
         }
     }
     open?.let { r -> PlayerScreen(r) { open = null } }
+}
+
+@Composable
+private fun MicRow(live: Boolean) {
+    val p = LocalPalette.current; val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).ring(src, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+            .toggleable(Store.mic, src, androidx.compose.foundation.LocalIndication.current, enabled = !live, role = Role.Switch) { Store.setMicOn(it) }
+            .testTag("mic").padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (Store.mic) Glyph.Mic else Glyph.MicOff, null, Modifier.size(22.dp), tint = if (Store.mic) Red else p.soft)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Microphone", style = Type.headline, color = p.ink)
+            Text(if (Store.mic) "Your voice is recorded with the screen" else "Only the screen and app sound", style = Type.footnote, color = p.soft)
+        }
+        Switch(Store.mic, null, enabled = !live,
+            colors = SwitchDefaults.colors(checkedTrackColor = Red, checkedThumbColor = Color.White, uncheckedThumbColor = Color.White, uncheckedTrackColor = p.fill, uncheckedBorderColor = Color.Transparent,
+                disabledCheckedTrackColor = Red.copy(alpha = 0.55f), disabledCheckedThumbColor = Color.White, disabledUncheckedTrackColor = p.fill, disabledUncheckedThumbColor = Color.White.copy(alpha = 0.7f), disabledUncheckedBorderColor = Color.Transparent)) // still reads as on while locked during a recording
+    }
 }
 
 @Composable
@@ -120,11 +148,11 @@ private fun Elapsed(since: Long) {
 
 /** Big red capsule; while recording it breathes gently and says Stop. */
 @Composable
-private fun RecordButton(live: Boolean, busy: Boolean, onClick: () -> Unit) {
+private fun RecordButton(live: Boolean, busy: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val pulse = rememberInfiniteTransition(label = "pulse")
     val a by pulse.animateFloat(1f, 0.55f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
     Box(contentAlignment = Alignment.Center) {
-        Pill(if (busy) "One moment…" else if (live) "Stop" else "Record", Modifier.width(210.dp).height(56.dp).testTag("record").semantics { contentDescription = if (live) "Stop" else "Record" },
+        Pill(if (busy) "One moment…" else if (live) "Stop" else "Record", modifier.width(210.dp).height(56.dp).testTag("record").semantics { contentDescription = if (live) "Stop" else "Record" },
             primary = true, icon = if (live) Glyph.Stop else null, enabled = !busy, onClick = onClick)
         if (live) Box(Modifier.align(Alignment.CenterStart).padding(start = 26.dp).size(8.dp).alpha(a).clip(CircleShape).background(Color.White))
     }
@@ -135,8 +163,11 @@ private fun RecordButton(live: Boolean, busy: Boolean, onClick: () -> Unit) {
 private fun RecordingRow(r: Store.Recording, open: () -> Unit) {
     val p = LocalPalette.current; val c = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
     Row(
-        Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onLongClick = { menu = true }, onClick = open).padding(horizontal = 16.dp, vertical = 13.dp),
+        Modifier.fillMaxWidth().background(if (focused) Red.copy(alpha = if (p.dark) 0.22f else 0.1f) else Color.Transparent)
+            .combinedClickable(src, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onLongClick = { menu = true }, onClick = open).padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Red.copy(alpha = if (p.dark) 0.2f else 0.09f)), contentAlignment = Alignment.Center) { Icon(Glyph.Film, null, Modifier.size(22.dp), tint = Red) }

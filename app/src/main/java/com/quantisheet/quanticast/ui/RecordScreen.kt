@@ -68,7 +68,8 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
     val wide = LocalWide.current; val touch = LocalTouch.current
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
     // With a remote there is no finger to show where to start, so the focus starts on Record.
-    LaunchedEffect(touch) { if (!touch) runCatching { delay(150); first.requestFocus() } }
+    // ...and it goes back there when the player closes, once the window has the focus again.
+    LaunchedEffect(touch, open == null) { if (!touch && open == null) { delay(250); runCatching { first.requestFocus() } } }
     val press = if (touch) "Tap" else "Select"
 
     val controls: @Composable (Modifier) -> Unit = { m ->
@@ -115,7 +116,7 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
             item { list(Modifier.widthMax().padding(top = 30.dp)) }
         }
     }
-    open?.let { r -> PlayerScreen(r) { open = null; if (!touch) runCatching { first.requestFocus() } } } // a remote needs somewhere to land after the player closes
+    open?.let { r -> PlayerScreen(r) { open = null } }
 }
 
 @Composable

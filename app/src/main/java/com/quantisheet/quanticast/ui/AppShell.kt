@@ -118,7 +118,14 @@ private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.v
     val src = remember { MutableInteractionSource() }
     Column(
         Modifier.width(92.dp).then(if (on) Modifier.focusRequester(focus) else Modifier).focusRequester(each[i])
-            .focusProperties { left = if (i > 0) each[i - 1] else androidx.compose.ui.focus.FocusRequester.Cancel; right = if (i < each.lastIndex) each[i + 1] else androidx.compose.ui.focus.FocusRequester.Cancel }
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionLeft -> { if (i > 0) runCatching { each[i - 1].requestFocus() }; true }
+                    Key.DirectionRight -> { if (i < each.lastIndex) runCatching { each[i + 1].requestFocus() }; true }
+                    else -> false
+                }
+            }
             .ring(src, CircleShape).clip(CircleShape).background(bg).clickable(src, null, role = Role.Tab) { Store.tab = t }
             .semantics { selected = on }.testTag("tab-$name").padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

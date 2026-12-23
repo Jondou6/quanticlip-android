@@ -49,6 +49,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import com.quantisheet.quanticast.core.Store
 import kotlinx.coroutines.delay
 
@@ -60,8 +66,13 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
     val touch = remember { hasTouch(c) }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(p.page)) {
     val wide = maxWidth >= 840.dp && maxWidth > maxHeight
+    val tabs = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.runtime.CompositionLocalProvider(LocalWide provides wide, LocalTouch provides touch) {
-        AnimatedContent(Store.tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
+        AnimatedContent(Store.tab, Modifier.onKeyEvent { e ->
+            // With a remote, Up from anywhere near the top of a page reaches the tabs, even when nothing sits straight above.
+            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { tabs.requestFocus() }; true } else false
+        }, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
             when (t) {
                 Store.Tab.Record -> RecordScreen(record, stop)
                 Store.Tab.Snap -> SnapScreen()
@@ -69,8 +80,8 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
             }
         }
         // On a wide, short screen the bar sits at the top beside the title, so it never covers the page.
-        if (wide) TabBar(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 18.dp))
-        else TabBar(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 10.dp))
+        if (wide) TabBar(tabs, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 18.dp))
+        else TabBar(tabs, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 10.dp))
         Note(Modifier.align(if (wide) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(if (wide) WindowInsets.navigationBars else WindowInsets.statusBars).padding(vertical = 12.dp))
     }
     }
@@ -81,27 +92,27 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
 }
 
 @Composable
-private fun TabBar(modifier: Modifier) {
+private fun TabBar(focus: androidx.compose.ui.focus.FocusRequester, modifier: Modifier) {
     val p = LocalPalette.current
     Row(
         modifier.shadow(12.dp, CircleShape, ambientColor = p.shadow, spotColor = p.shadow).clip(CircleShape).background(p.raised)
             .border(BorderStroke(0.75.dp, p.hairline), CircleShape).padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Tab(Store.Tab.Record, "Record", Glyph.Record)
-        Tab(Store.Tab.Snap, "Snap", Glyph.Snap)
-        Tab(Store.Tab.Guide, "Guide", Glyph.Guide)
+        Tab(Store.Tab.Record, "Record", Glyph.Record, focus)
+        Tab(Store.Tab.Snap, "Snap", Glyph.Snap, focus)
+        Tab(Store.Tab.Guide, "Guide", Glyph.Guide, focus)
     }
 }
 
 @Composable
-private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: androidx.compose.ui.focus.FocusRequester) {
     val p = LocalPalette.current; val on = Store.tab == t
     val tint by animateColorAsState(if (on) Red else p.ink, spring(stiffness = 600f), label = "tint")
     val bg by animateColorAsState(if (on) p.fill else p.fill.copy(alpha = 0f), spring(stiffness = 600f), label = "bg")
     val src = remember { MutableInteractionSource() }
     Column(
-        Modifier.width(92.dp).ring(src, CircleShape).clip(CircleShape).background(bg).clickable(src, null, role = Role.Tab) { Store.tab = t }
+        Modifier.width(92.dp).then(if (on) Modifier.focusRequester(focus) else Modifier).ring(src, CircleShape).clip(CircleShape).background(bg).clickable(src, null, role = Role.Tab) { Store.tab = t }
             .semantics { selected = on }.testTag("tab-$name").padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

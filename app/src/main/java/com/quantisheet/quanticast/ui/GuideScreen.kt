@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -216,6 +217,7 @@ private fun StepPicture(s: Store.Step, tap: (Double, Double) -> Unit) {
                     else -> false
                 }
             }
+            .onFocusChanged { Arrows.taken = it.isFocused && s.x != null }
             .focusable(interactionSource = src)
             .pointerInput(s.id) { detectTapGestures { o -> tap((o.x / size.width).toDouble().coerceIn(0.0, 1.0), (o.y / size.height).toDouble().coerceIn(0.0, 1.0)) } }
             .semantics { contentDescription = if (s.x == null) "Picture, no spot marked" else "Picture, spot marked" }.testTag(if (s.x == null) "unmarked" else "marked"),

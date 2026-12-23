@@ -54,6 +54,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.quantisheet.quanticast.core.Store
 import kotlinx.coroutines.delay
@@ -69,9 +70,9 @@ fun AppShell(record: (Boolean) -> Unit, stop: () -> Unit) {
     val tabs = remember { androidx.compose.ui.focus.FocusRequester() }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.runtime.CompositionLocalProvider(LocalWide provides wide, LocalTouch provides touch) {
-        AnimatedContent(Store.tab, Modifier.onKeyEvent { e ->
-            // With a remote, Up from anywhere near the top of a page reaches the tabs, even when nothing sits straight above.
-            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { tabs.requestFocus() }; true } else false
+        AnimatedContent(Store.tab, Modifier.onPreviewKeyEvent { e ->
+            // With a remote, Up from anywhere near the top of a page reaches the tabs. Scrolling lists would otherwise keep the key.
+            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && !Arrows.taken) { if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { tabs.requestFocus() }; true } else false
         }, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
             when (t) {
                 Store.Tab.Record -> RecordScreen(record, stop)
@@ -121,6 +122,9 @@ private fun Tab(t: Store.Tab, name: String, icon: androidx.compose.ui.graphics.v
         Text(name, style = Type.caption, color = tint)
     }
 }
+
+/** Set while a control that uses the arrows itself (a guide picture's spot) has the focus. */
+object Arrows { var taken = false }
 
 /** A short confirmation that slides in at the top, then goes. */
 @Composable

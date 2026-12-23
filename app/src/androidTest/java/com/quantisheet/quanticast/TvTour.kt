@@ -48,7 +48,11 @@ class TvTour {
 
     private fun waitFor(m: SemanticsMatcher, ms: Long = 30_000) = compose.waitUntil(ms) { compose.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     private fun focused(tag: String) = compose.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
-    private fun key(code: Int) { device.pressKeyCode(code); compose.waitForIdle(); Thread.sleep(250) }
+    private fun key(code: Int) {
+        device.pressKeyCode(code); compose.waitForIdle(); Thread.sleep(250)
+        val f = compose.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().joinToString { n -> (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) ?: "") + "/" + (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "") + "@" + n.boundsInRoot }
+        android.util.Log.i("QuantiClip", "pressed ${KeyEvent.keyCodeToString(code)} -> focus [$f]")
+    }
 
     /** Presses [code] until [tag] has the focus, as a person would with the arrows. */
     private fun reach(tag: String, code: Int, tries: Int = 8) {

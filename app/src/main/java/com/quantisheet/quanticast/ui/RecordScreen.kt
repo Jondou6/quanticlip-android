@@ -115,7 +115,7 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
             item { list(Modifier.widthMax().padding(top = 30.dp)) }
         }
     }
-    open?.let { r -> PlayerScreen(r) { open = null } }
+    open?.let { r -> PlayerScreen(r) { open = null; if (!touch) runCatching { first.requestFocus() } } } // a remote needs somewhere to land after the player closes
 }
 
 @Composable

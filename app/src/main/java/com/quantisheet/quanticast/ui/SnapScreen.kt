@@ -98,7 +98,7 @@ fun SnapScreen() {
     Page("Snap") {
         item {
             Panel(Modifier.widthMax(), padding = 28.dp) {
-                Lead(Glyph.Snap, "Mark up a screenshot", "Take it the usual way: press the power and volume down buttons together. Then choose it here to add arrows, boxes, text and numbers, or blur anything private.")
+                Lead(Glyph.Snap, "Mark up a screenshot", if (LocalTouch.current) "Take it the usual way: press the power and volume down buttons together. Then choose it here to add arrows, boxes, text and numbers, or blur anything private." else "Choose a saved screenshot or picture here to add arrows, boxes, text and numbers, or blur anything private.")
                 Spacer(Modifier.height(24.dp))
                 Pill("Choose a screenshot", Modifier.fillMaxWidth().focusRequester(LocalPageEntry.current).testTag("choose"), primary = true, icon = Glyph.Photo) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 Spacer(Modifier.height(10.dp))

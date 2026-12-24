@@ -24,6 +24,8 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.quantisheet.quanticast.cloud.Cloud
 import com.quantisheet.quanticast.cloud.FakeDropbox
+import com.quantisheet.quanticast.cloud.FakeOffice
+import com.quantisheet.quanticast.cloud.Place
 import com.quantisheet.quanticast.core.Store
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,7 +48,7 @@ class TvTour {
     @Before fun start() {
         val c = InstrumentationRegistry.getInstrumentation().targetContext
         assumeFalse("only on a TV", hasTouch(c))
-        finishAll()
+        finishAll(); Store.tab = Store.Tab.Record // the app remembers the last tab between tests
         scenario = ActivityScenario.launch(Intent(c, MainActivity::class.java).putExtra("samples", true))
     }
 
@@ -140,6 +142,25 @@ class TvTour {
         assertTrue("older recordings stay", File(Store.recordingsDir(context), "Recording sample.mp4").exists())
         // The remote still gets around.
         tab("Snap"); waitFor(hasTestTag("sample"))
+        compose.runOnIdle { Cloud.signOut() }
+    }
+
+    /** Signs in to a pretend Box: the square leads to a page in the phone's browser, and the TV finishes by itself. */
+    @Test fun signInToBox() = FakeOffice().use { o ->
+        waitFor(hasText("Recording sample"), 90_000)
+        compose.runOnIdle { Cloud.signOut(); Cloud.standInBrowser(o.base) }
+        compose.waitUntil(5_000) { focused("record") }
+        reach("save-to", KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(10_000) { focused("place-here") }; photo("tv-12-all-places")
+        reach("place-Box", KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(10_000) { focused("new-code") }
+        val first = scan(); assertTrue(first, first.startsWith("${o.base}/box/")); photo("tv-13-box")
+        key(KeyEvent.KEYCODE_DPAD_CENTER); compose.waitUntil(10_000) { runCatching { scan() }.getOrNull().let { it != null && it != first } }
+        o.approved = Place.Box
+        compose.waitUntil(20_000) { focused("place-Box") }; photo("tv-14-box-signed-in")
+        key(KeyEvent.KEYCODE_BACK); compose.waitUntil(10_000) { focused("record") }
+        val f = newRecording("Recording for Box")
+        compose.waitUntil(60_000) { o.files.containsKey("7/${f.name}") && !f.exists() }
         compose.runOnIdle { Cloud.signOut() }
     }
 

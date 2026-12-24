@@ -3,18 +3,14 @@ package com.quantisheet.quanticast.cloud
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.concurrent.thread
 
 /**
- * A stand-in for Dropbox: a tiny HTTP server that keeps upload sessions and files the way Dropbox's API describes them.
+ * A stand-in for Dropbox: it keeps upload sessions and files the way Dropbox's API describes them.
  * [trouble] can answer a request differently, or return a null answer to do the work and then hang up without saying so.
  */
-class FakeDropbox(private val trouble: (Seen) -> Trouble? = { null }) : AutoCloseable {
+class FakeDropbox(private val trouble: (Seen) -> Trouble? = { null }) : FakeServer() {
     class Seen(val path: String, val arg: JSONObject, val body: ByteArray) { val text get() = String(body) }
     class Trouble(val answer: Pair<Int, String>?)
 
@@ -22,26 +18,14 @@ class FakeDropbox(private val trouble: (Seen) -> Trouble? = { null }) : AutoClos
     /** What arrived, by its path in Dropbox. */
     val files = ConcurrentHashMap<String, ByteArray>()
     private val sessions = ConcurrentHashMap<String, ByteArrayOutputStream>()
-    private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
-    private val base = "http://127.0.0.1:${socket.localPort}"
     val hosts = Dropbox.Hosts(base, base, base)
-
-    init { thread(isDaemon = true) { while (!socket.isClosed) try { val s = socket.accept(); thread(isDaemon = true) { s.use { runCatching { answer(it) } } } } catch (_: java.io.IOException) {} } }
 
     fun count(what: String) = seen.count { it.path.endsWith(what) }
 
-    private fun answer(s: Socket) {
-        val input = s.getInputStream().buffered()
-        fun line() = buildString { while (true) { val b = input.read(); if (b < 0 || b == '\n'.code) break; if (b != '\r'.code) append(b.toChar()) } }
-        val path = line().split(" ").getOrNull(1) ?: return
-        val headers = generateSequence { line().ifEmpty { null } }.associate { it.substringBefore(":").lowercase() to it.substringAfter(":").trim() }
-        val body = ByteArray(headers["content-length"]?.toInt() ?: 0); var n = 0
-        while (n < body.size) { val r = input.read(body, n, body.size - n); if (r < 0) return; n += r }
-        val got = Seen(path, JSONObject(headers["dropbox-api-arg"] ?: String(body).takeIf { it.startsWith("{") } ?: "{}"), body); seen += got
-        val t = trouble(got)
-        val (code, text) = t?.answer ?: work(got).also { if (t != null) return }
-        val out = text.toByteArray()
-        s.getOutputStream().apply { write("HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${out.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(out); flush() }
+    override fun answer(r: Request): Pair<Int, String>? {
+        val got = Seen(r.path, JSONObject(r.headers["dropbox-api-arg"] ?: r.text.takeIf { it.startsWith("{") } ?: "{}"), r.body); seen += got
+        val t = trouble(got) ?: return work(got)
+        return t.answer.also { if (it == null) work(got) }
     }
 
     private fun work(r: Seen): Pair<Int, String> {
@@ -69,6 +53,4 @@ class FakeDropbox(private val trouble: (Seen) -> Trouble? = { null }) : AutoClos
     private fun about(path: String, b: ByteArray): String {
         val f = File.createTempFile("fake", null); try { f.writeBytes(b); return """{"name":"${path.substringAfterLast('/')}","path_display":"$path","size":${b.size},"content_hash":"${Dropbox.contentHash(f)}"}""" } finally { f.delete() }
     }
-
-    override fun close() = socket.close()
 }

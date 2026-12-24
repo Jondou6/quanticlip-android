@@ -32,6 +32,8 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.quantisheet.quanticast.cloud.Cloud
 import com.quantisheet.quanticast.cloud.FakeDropbox
+import com.quantisheet.quanticast.cloud.FakeOffice
+import com.quantisheet.quanticast.cloud.Place
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -142,6 +144,27 @@ class Tour {
         compose.onNodeWithText("Send to Dropbox").performClick()
         compose.waitUntil(60_000) { d.files.containsKey("/Meetings/Recording sample.mp4") }
         compose.waitUntil(20_000) { compose.onAllNodesWithText("In Dropbox", substring = true).fetchSemanticsNodes().size == 2 }; photo("14-in-dropbox")
+        compose.runOnIdle { Cloud.signOut() }
+    }
+
+    /** Saves to a pretend ShareFile: the sign-in finishes in a browser, which this test plays the part of. */
+    @Test fun saveToShareFile() = FakeOffice().use { o ->
+        waitFor(hasTestTag("tab-Record")); compose.onNodeWithTag("tab-Record").performClick()
+        waitFor(hasText("Recording sample"), 90_000)
+        compose.runOnIdle { Cloud.signOut(); Cloud.standInBrowser(o.base) }
+        compose.onNodeWithTag("save-to").performScrollTo().performClick()
+        waitFor(hasTestTag("place-ShareFile")); photo("15-all-places")
+        compose.onNodeWithTag("place-ShareFile").performScrollTo().performClick()
+        waitFor(hasTestTag("number")); photo("16-sharefile")
+        o.approved = Place.ShareFile
+        waitFor(hasText("ShareFile / Personal Folders / QuantiClip")); photo("17-sharefile-signed-in")
+        compose.onNodeWithTag("folder").performScrollTo().performClick()
+        waitFor(hasText("Bids")); photo("18-sharefile-folders"); compose.onNodeWithText("Bids").performClick()
+        waitFor(hasTestTag("folder-use")); compose.onNodeWithTag("folder-use").performClick()
+        waitFor(hasText("ShareFile / Bids")); compose.onNodeWithTag("save-to-back").performClick()
+        val f = newRecording("Recording for ShareFile")
+        waitFor(hasText("In ShareFile", substring = true), 60_000)
+        assertTrue("it arrived", o.files.containsKey("fo-bids/${f.name}")); assertTrue("a copy stays here", f.exists())
         compose.runOnIdle { Cloud.signOut() }
     }
 }

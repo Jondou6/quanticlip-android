@@ -31,6 +31,10 @@ class Vault(context: Context) : Dropbox.Store {
         get() = sp.getString("qlKey", null)?.let(::open)
         set(v) { sp.edit().putString("qlKey", v?.let(::seal)).commit() }
 
+    /** The access to Box or ShareFile. */
+    fun access(p: Place): Access? = sp.getString("access-${p.id}", null)?.let(::open)?.let(Access::of)
+    fun access(p: Place, a: Access?) { sp.edit().putString("access-${p.id}", a?.let { seal(it.text()) }).commit() }
+
     /** The sign-in under way, kept because Android may close QuantiClip while the browser is in front. */
     var verifier: String?
         get() = sp.getString("verifier", null)?.let(::open)

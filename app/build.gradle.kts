@@ -13,6 +13,10 @@ val keyFile = System.getenv("QC_KEYSTORE")?.let { file(it) }?.takeIf { it.exists
 // PKCE, so there is no secret), but an empty one leaves Dropbox out of the build.
 val dropboxKey = (findProperty("quanticlip.dropboxKey") as String?)?.trim().orEmpty()
 
+// Box and ShareFile sign in through our own small service (the connect folder), which holds their secrets.
+val signIn = (findProperty("quanticlip.signIn") as String?)?.trim().orEmpty()
+val signInPlaces = (findProperty("quanticlip.signInPlaces") as String?)?.trim().orEmpty()
+
 android {
     namespace = "com.quantisheet.quanticast"
     compileSdk = 36
@@ -24,6 +28,8 @@ android {
         versionCode = 2
         versionName = "0.2"
         buildConfigField("String", "DROPBOX_KEY", "\"$dropboxKey\"")
+        buildConfigField("String", "SIGN_IN", "\"$signIn\"")
+        buildConfigField("String", "SIGN_IN_PLACES", "\"$signInPlaces\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

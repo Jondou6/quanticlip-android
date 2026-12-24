@@ -123,6 +123,5 @@ class QuantiLink(private val server: String, private val key: String) : Service 
         fun sha256(f: File): String { val d = MessageDigest.getInstance("SHA-256"); eachBlock(f, 1 shl 20) { b, n -> d.update(b, 0, n) }; return d.digest().hex() }
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-        private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
     }
 }

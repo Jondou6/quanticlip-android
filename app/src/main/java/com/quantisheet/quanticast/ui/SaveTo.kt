@@ -206,7 +206,7 @@ private fun Choose(connect: (Place) -> Unit, folders: () -> Unit) {
             Cloud.places.forEach { pl ->
                 Divider(Modifier.padding(start = 48.dp))
                 val mine = Cloud.account != null && Cloud.place == pl; val chosen = cloud && mine
-                Choice(if (pl == Place.Dropbox) Glyph.Cloud else Glyph.Link, pl.label, if (mine) Cloud.account!! else if (touch) "Sign in and pick a folder" else "Sign in with your phone, no typing on the TV", chosen,
+                Choice(when (pl) { Place.Dropbox -> Glyph.Cloud; Place.QuantiLink -> Glyph.Link; Place.Box -> Glyph.Crate; Place.ShareFile -> Glyph.Shared }, pl.label, if (mine) Cloud.account!! else if (touch) "Sign in and pick a folder" else "Sign in with your phone, no typing on the TV", chosen,
                     Modifier.testTag("place-${pl.label}").then(if (chosen) Modifier.focusRequester(first) else Modifier)) {
                     if (mine && !Cloud.signInNeeded) Cloud.turn(true) else connect(pl)
                 }
@@ -232,7 +232,7 @@ private fun Choose(connect: (Place) -> Unit, folders: () -> Unit) {
                 val hour = remember { val q = Quality.of(Store.prefs(c).getString("quality", null)); (Plan.videoBitsPerSecond(1920, 1080, 30, q) + Plan.audioBitsPerSecond(q)) * 450L }
                 val free = remember(Cloud.items) { Store.recordingsDir(c).usableSpace }
                 Hint(Glyph.Info, "Each recording is written on this $device first, so a dropped connection can't spoil it, and uploads when you stop. An hour needs about ${Plan.size(hour)}. This $device has ${Plan.size(free)} free.", Modifier.fillMaxWidth())
-            } else if (touch) Hint(Glyph.Info, "For any other app on this device, such as Box, ShareFile or WeTransfer, open a recording and press Share.", Modifier.fillMaxWidth())
+            } else if (touch) Hint(Glyph.Info, "For any other app on this device, such as ${if (Place.Box in Cloud.places) "" else "Box or "}WeTransfer, open a recording and press Share.", Modifier.fillMaxWidth())
             if (Cloud.account != null) TextAction("Sign out of ${Cloud.place.label}", Modifier.padding(top = 10.dp).testTag("sign-out")) { Cloud.signOut() }
         }
     }
@@ -244,7 +244,7 @@ private fun Choose(connect: (Place) -> Unit, folders: () -> Unit) {
 private fun Connect(to: Place, done: () -> Unit) {
     val touch = LocalTouch.current
     var byHand by remember { mutableStateOf(touch) }
-    if (byHand) TypeIt(to, done) else WithPhone(to, done) { byHand = true }
+    if (to.inBrowser) InBrowser(to, done) else if (byHand) TypeIt(to, done) else WithPhone(to, done) { byHand = true }
 }
 
 /** On a TV: a square code for the phone, which does the signing in and sends the answer over the Wi-Fi. */
@@ -288,13 +288,67 @@ private fun WithPhone(to: Place, done: () -> Unit, type: () -> Unit) {
     }
 }
 
+/**
+ * Box and ShareFile sign in on their own page in a browser, on a phone for a TV, and the result comes here by itself. The
+ * same number on both sides shows the person that it's this device they are connecting.
+ */
 @Composable
-private fun Step(n: Int, title: String, words: String) {
+private fun InBrowser(to: Place, done: () -> Unit) {
+    val p = LocalPalette.current; val c = LocalContext.current; val view = LocalView.current; val touch = LocalTouch.current
+    var round by remember { mutableIntStateOf(0) }
+    val signIn = remember(round) { Cloud.signIn(to) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var opened by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }; StartOn(first)
+    LaunchedEffect(signIn) {
+        while (true) {
+            delay(2500)
+            // A lost connection only means asking again; the sign-in waits for ten minutes.
+            val a = withContext(Dispatchers.IO) { try { Cloud.arrived(signIn) } catch (_: CloudProblem) { null } } ?: continue
+            Cloud.finishSignIn(to, a) { why -> if (why == null) done() else { problem = why; opened = false; round++ } }
+            break
+        }
+    }
+    DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+    @Composable fun trouble(m: Modifier) { problem?.let { Text(it, style = Type.callout, color = Amber, modifier = m.testTag("connect-problem")) } }
+    if (touch) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Panel(Modifier.widthMax(), padding = 22.dp) {
+            Text("Sign in to ${to.label}", style = Type.headline, color = p.ink)
+            Text("Your browser opens. Continue if it shows this same number, sign in, then come back here.", style = Type.callout, color = p.soft, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+            Number(signIn.number, Modifier.align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(20.dp))
+            Pill(if (Cloud.signingIn) "Connecting…" else "Open ${to.label}", Modifier.fillMaxWidth().testTag("open-page"), primary = true, enabled = !Cloud.signingIn) {
+                try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signIn.page))); opened = true; problem = null } catch (_: ActivityNotFoundException) { problem = "There's no browser on this device to sign in with." }
+            }
+            if (opened && !Cloud.signingIn) Text("Waiting for you to finish in the browser", style = Type.footnote, color = p.soft, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
+            trouble(Modifier.padding(top = 12.dp))
+        }
+    } else Row(Modifier.widthWide().padding(top = 24.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Square(signIn.page, 260.dp, Modifier.testTag("square"))
+        Column(Modifier.weight(1f, fill = false)) {
+            if (Cloud.signingIn) Text("Connecting to ${to.label}…", style = Type.title, color = p.ink)
+            else {
+                Step(1, "Point your phone's camera at the code", "The phone can be on any connection")
+                Step(2, "Check that it shows this number", null) { Number(signIn.number, Modifier.padding(top = 2.dp)) }
+                Step(3, "Sign in to ${to.label} on the phone", "This TV finishes by itself")
+            }
+            trouble(Modifier.padding(top = 4.dp, bottom = 12.dp))
+            Spacer(Modifier.height(10.dp))
+            Pill("Show a new code", Modifier.focusRequester(first).testTag("new-code")) { problem = null; round++ }
+        }
+    }
+}
+
+@Composable
+private fun Number(text: String, modifier: Modifier) = Text(text, modifier.testTag("number"), style = Type.title.copy(fontFeatureSettings = "tnum"), color = LocalPalette.current.ink)
+
+@Composable
+private fun Step(n: Int, title: String, words: String?, more: @Composable () -> Unit = {}) {
     val p = LocalPalette.current
     Row(Modifier.padding(bottom = 18.dp)) {
         Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(Red.copy(alpha = if (p.dark) 0.2f else 0.09f)), contentAlignment = Alignment.Center) { Text("$n", style = Type.callout.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Red) }
         Spacer(Modifier.width(14.dp))
-        Column { Text(title, style = Type.headline, color = p.ink); Text(words, style = Type.callout, color = p.soft) }
+        Column { Text(title, style = Type.headline, color = p.ink); if (words != null) Text(words, style = Type.callout, color = p.soft); more() }
     }
 }
 
@@ -357,9 +411,8 @@ private fun Entry(value: String, change: (String) -> Unit, hint: String, type: K
 @Composable
 private fun Folders(trail: MutableList<Folder>, done: () -> Unit) {
     val p = LocalPalette.current; val scope = rememberCoroutineScope()
-    val links = Cloud.place == Place.QuantiLink; val at = trail.last()
-    // QuantiLink's top level only lists its shared folders; files go inside one of them.
-    val inside = !links || trail.size > 1
+    val at = trail.last()
+    val inside = !Cloud.place.shelves || trail.size > 1
     var list by remember { mutableStateOf<List<Folder>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableIntStateOf(0) }
@@ -369,7 +422,7 @@ private fun Folders(trail: MutableList<Folder>, done: () -> Unit) {
         try { list = withContext(Dispatchers.IO) { Cloud.service.folders(at.path) } } catch (e: CloudProblem) { problem = e.message }
     }
     if (list != null || problem != null) StartOn(first, at to tries)
-    fun use(f: Folder) { Cloud.folder(if (links) f.copy(shown = trail.drop(1).joinToString(" / ") { it.name }) else f.copy(shown = f.path)); done() }
+    fun use(f: Folder) { Cloud.folder(f.copy(shown = trail.drop(1).joinToString(" / ") { it.name })); done() }
     val hasOwn = list?.any { it.name == "QuantiClip" } == true
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (inside) {

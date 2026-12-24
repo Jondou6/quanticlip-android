@@ -23,7 +23,10 @@ class Upload(
     val moved: (Long) -> Unit = {},
     /** Asked between small amounts of data; false stops right away. */
     val keepGoing: () -> Boolean = { true },
-)
+) {
+    /** The same, for reading a piece without sending it, so the progress on screen doesn't jump. */
+    internal fun quiet() = Upload(file, name, takenAt, folder, keepGoing = keepGoing)
+}
 
 /** Somewhere recordings can be sent. Every call blocks, so call from a background thread. All throw [CloudProblem]. */
 interface Service {
@@ -45,14 +48,14 @@ sealed class CloudProblem(message: String, cause: Throwable? = null) : Exception
     class Refused(message: String) : CloudProblem(message)
 }
 
-/** The size of the pieces a recording goes up in. QuantiLink takes at most 8 MB at a time. */
+/** The size of the pieces a recording goes up in, unless the service picks one. QuantiLink takes at most 8 MB at a time. */
 internal const val PIECE = 8L * 1024 * 1024
 
 /** Goes over the pieces of [u] from [from], giving up if the service keeps moving the mark without getting anywhere. */
-internal fun inPieces(u: Upload, from: Long, size: Long, session: String, send: (offset: Long, count: Long) -> Long): Long {
+internal fun inPieces(u: Upload, from: Long, size: Long, session: String, piece: Long = PIECE, send: (offset: Long, count: Long) -> Long): Long {
     var at = from; var stuck = 0
     while (at < size) {
-        val next = send(at, minOf(PIECE, size - at))
+        val next = send(at, minOf(piece, size - at))
         if (next > at) stuck = 0 else if (++stuck > 3) throw CloudProblem.TryLater("The upload isn't getting anywhere.")
         at = next; u.reached(session, at); u.moved(at)
     }

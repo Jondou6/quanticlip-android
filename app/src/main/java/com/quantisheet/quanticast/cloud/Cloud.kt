@@ -31,7 +31,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Where recordings can go besides this device. */
-enum class Place(val label: String) { Dropbox("Dropbox"), QuantiLink("QuantiLink") }
+enum class Place(
+    val label: String,
+    /** Its folders are known by ids, and the top level only holds places to put things in, not files. */
+    val shelves: Boolean = false,
+    /** Signing in happens in a browser and finishes by itself (see [Connector]), so nothing is pasted. */
+    val inBrowser: Boolean = false,
+) { Dropbox("Dropbox"), QuantiLink("QuantiLink", shelves = true), Box("Box", inBrowser = true), ShareFile("ShareFile", shelves = true, inBrowser = true) }
 
 /**
  * Saving to the cloud: every new recording goes to a folder the person picked, and is then cleared off this device unless they
@@ -49,14 +55,22 @@ object Cloud {
     private lateinit var vault: Vault
     private lateinit var dropbox: Dropbox
     private var quantiLink: QuantiLink? = null
+    private lateinit var connector: Connector
+    private lateinit var box: Box
+    private lateinit var shareFile: ShareFile
     private val work = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
-    /** The places on offer: Dropbox only in a build that has an app key. */
+    /** The places on offer: Dropbox only in a build that has an app key, Box and ShareFile once our sign-in service knows them. */
     var places by mutableStateOf(listOf(Place.QuantiLink)); private set
     var place by mutableStateOf(Place.Dropbox); private set
     /** The service in use, for browsing its folders. */
-    val service: Service get() = if (place == Place.QuantiLink) quantiLink ?: QuantiLink(QuantiLink.HOME, "") else dropbox
+    val service: Service get() = when (place) {
+        Place.Dropbox -> dropbox
+        Place.QuantiLink -> quantiLink ?: QuantiLink(QuantiLink.HOME, "")
+        Place.Box -> box
+        Place.ShareFile -> shareFile
+    }
     /** New recordings go to [place]. */
     var on by mutableStateOf(false); private set
     /** Recordings also stay on this device after they are uploaded. */
@@ -83,7 +97,7 @@ object Cloud {
 
     fun status(recording: Boolean): Status =
         Progress(problem, items.count(::wanted), ((moving?.second ?: 0f) * 100).toInt(), stalled, recording, online, wifiOnly, onWifi, items.any { it.sent }).status()
-    val signInNeeded get() = account != null && (problem == Dropbox.SIGN_IN || problem == QuantiLink.SIGN_IN)
+    val signInNeeded get() = account != null && (problem == signInAgain(place.label) || problem == QuantiLink.SIGN_IN)
     /** True when pressing "Try again" can help. */
     val canRetry get() = !signInNeeded && items.any(::wanted) && (problem != null || stalled)
 
@@ -94,8 +108,10 @@ object Cloud {
         queue = Queue(File(ctx.filesDir, "uploads.json"))
         vault = Vault(ctx)
         dropbox = Dropbox(BuildConfig.DROPBOX_KEY, vault)
-        if (BuildConfig.DROPBOX_KEY.isNotEmpty()) places = Place.entries
-        place = if (sp.getString("place", null) == Place.QuantiLink.name) Place.QuantiLink else Place.Dropbox
+        connector = Connector(BuildConfig.SIGN_IN); box = Box(tokens(Place.Box)); shareFile = ShareFile(tokens(Place.ShareFile))
+        val ready = BuildConfig.SIGN_IN_PLACES.split(',').map { it.trim() }
+        places = Place.entries.filter { if (it == Place.Dropbox) BuildConfig.DROPBOX_KEY.isNotEmpty() else !it.inBrowser || it.name in ready }
+        place = Place.entries.firstOrNull { it.name == sp.getString("place", null) } ?: Place.Dropbox
         if (place == Place.QuantiLink) quantiLink = QuantiLink(vault.quantiLinkServer ?: QuantiLink.HOME, vault.quantiLinkKey ?: "")
         on = sp.getBoolean("on", false); wifiOnly = sp.getBoolean("wifiOnly", false)
         keep = sp.getBoolean("keep", hasTouch(ctx)) // a TV has little room, so there recordings move instead of being copied
@@ -169,6 +185,21 @@ object Cloud {
         }
     }
 
+    /** Starts signing in to Box or ShareFile: show its page, then keep asking [arrived]. */
+    fun signIn(to: Place) = connector.SignIn(to)
+
+    /** The access from [s] once the person is done in the browser, or null. Blocks, so call it from a background thread. */
+    fun arrived(s: Connector.SignIn): Access? = connector.ask(s)
+
+    /** Finishes signing in to Box or ShareFile. [done] gets what went wrong, or null, on the main thread. */
+    fun finishSignIn(to: Place, a: Access, done: (String?) -> Unit) = connect(to, "${to.label} didn't accept the sign-in. Try once more.", done) {
+        vault.access(to, a); (if (to == Place.Box) box else shareFile).account()
+    }
+
+    /** One per service, so two threads never renew the same access twice. */
+    private val tokens = HashMap<Place, Tokens>()
+    @Synchronized private fun tokens(p: Place) = tokens.getOrPut(p) { Tokens(p, connector, { vault.access(p) }, { vault.access(p, it) }) }
+
     private fun connect(to: Place, wrong: String, done: (String?) -> Unit, sign: () -> Account) {
         signingIn = true
         work.execute {
@@ -189,7 +220,11 @@ object Cloud {
         say(null); show(); turn(true)
     }
 
-    private fun forget(p: Place) { if (p == Place.Dropbox) dropbox.signOut() else { vault.quantiLinkKey = null; vault.quantiLinkServer = null; quantiLink = null } }
+    private fun forget(p: Place) = when (p) {
+        Place.Dropbox -> dropbox.signOut()
+        Place.QuantiLink -> { vault.quantiLinkKey = null; vault.quantiLinkServer = null; quantiLink = null }
+        Place.Box, Place.ShareFile -> tokens(p).end()
+    }
 
     /** Signs out and forgets what was waiting. Recordings that haven't gone up stay on this device. */
     fun signOut() {
@@ -289,7 +324,13 @@ object Cloud {
     @androidx.annotation.VisibleForTesting var standIn: String? = null
 
     /** For tests: a stand-in for Dropbox on this device. */
-    @androidx.annotation.VisibleForTesting fun standInDropbox(hosts: Dropbox.Hosts) { dropbox = Dropbox("test", vault, hosts); places = Place.entries }
+    @androidx.annotation.VisibleForTesting fun standInDropbox(hosts: Dropbox.Hosts) { dropbox = Dropbox("test", vault, hosts); places = listOf(Place.Dropbox, Place.QuantiLink) }
+
+    /** For tests: a stand-in for the sign-in service, Box and ShareFile on this device. */
+    @androidx.annotation.VisibleForTesting fun standInBrowser(at: String) {
+        connector = Connector(at); places = Place.entries; tokens.clear()
+        box = Box(tokens(Place.Box), Box.Hosts("$at/2.0", "$at/up"), pause = 50); shareFile = ShareFile(tokens(Place.ShareFile), { at }, pause = 50)
+    }
 
     private const val WORK = "save-to-cloud"
 }

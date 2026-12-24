@@ -204,7 +204,7 @@ class Dropbox(private val appKey: String, private val store: Store, private val 
     private fun request(url: String, headers: Map<String, String>, body: Body, patience: Int = 60_000) = http(name, "POST", url, headers, body, patience)
 
     companion object {
-        const val SIGN_IN = "Sign in to Dropbox again to keep uploading."
+        val SIGN_IN = signInAgain("Dropbox")
 
         /** What a call that takes no arguments sends. */
         private val NOTHING = "null".toByteArray()

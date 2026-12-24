@@ -1,5 +1,6 @@
 package com.quantisheet.quanticast.cloud
 
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -8,6 +9,7 @@ import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /** An answer from a service. */
 internal class Reply(val code: Int, val text: String, private val from: String) {
@@ -50,6 +52,14 @@ internal fun http(from: String, method: String, url: String, headers: Map<String
             return Reply(code, stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "", from)
         } finally { c.disconnect() }
     } catch (e: IOException) { throw CloudProblem.TryLater("No connection to $from.", e) }
+}
+
+internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+/** Adds what is written to [d] and keeps nothing. */
+internal class DigestTo(private val d: MessageDigest) : OutputStream() {
+    override fun write(b: Int) = d.update(b.toByte())
+    override fun write(b: ByteArray, off: Int, len: Int) = d.update(b, off, len)
 }
 
 internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }

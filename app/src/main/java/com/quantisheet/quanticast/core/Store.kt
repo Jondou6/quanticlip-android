@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
+import com.quantisheet.quanticast.cloud.Cloud
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +49,7 @@ object Store {
         app = c.applicationContext
         mic = prefs(app).getBoolean("mic", true)
         loadGuide()
+        Cloud.init(app)
     }
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("quanticlip", Context.MODE_PRIVATE)
@@ -59,6 +61,7 @@ object Store {
 
     /** Finds recordings. One cut off by a crash or a full device is repaired here, the same way as on Windows. */
     fun refresh() {
+        if (!::app.isInitialized) return // an upload can finish without the app ever being opened
         val dir = recordingsDir(app); val busy = Live.busyFile?.path
         scope.launch {
             val list = withContext(Dispatchers.IO) {
@@ -71,6 +74,7 @@ object Store {
                 }.sortedByDescending { it.at }
             }
             recordings = list
+            Cloud.saw(list)
             // A recording that just ended opens by itself, ready to trim or share.
             openNext?.let { path -> list.firstOrNull { it.file.path == path }?.let { tab = Tab.Record; opened = it; openNext = null } }
         }
@@ -81,18 +85,19 @@ object Store {
         when (r) {
             is ScreenRecorder.Result.Failed -> problem = r.why
             ScreenRecorder.Result.Nothing -> problem = "Nothing was recorded. Tap Record, then Start, and stop it from the notification when you're done."
-            is ScreenRecorder.Result.Saved -> openNext = r.file.path
+            is ScreenRecorder.Result.Saved -> { openNext = r.file.path; Cloud.open(r.file) }
         }
         refresh()
     }
 
-    fun delete(f: File) { if (!f.delete()) problem = "That couldn't be deleted."; refresh() }
+    fun delete(f: File) { if (!f.delete()) problem = "That couldn't be deleted." else Cloud.deleted(f); refresh() }
 
     // ---- sharing and saving
 
     fun uri(f: File): Uri = FileProvider.getUriForFile(app, app.packageName + ".files", f)
 
     fun share(c: Context, f: File, type: String) {
+        Cloud.spare(f)
         val i = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         c.startActivity(Intent.createChooser(i, null))
     }
@@ -112,6 +117,7 @@ object Store {
 
     /** Copies a recording into the phone's gallery, under Movies, QuantiClip. */
     fun saveToGallery(f: File) = scope.launch {
+        Cloud.spare(f)
         val ok = withContext(Dispatchers.IO) {
             runCatching {
                 val r = app.contentResolver

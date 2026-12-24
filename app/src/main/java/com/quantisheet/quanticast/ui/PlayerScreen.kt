@@ -57,6 +57,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.quantisheet.quanticast.cloud.Cloud
 import com.quantisheet.quanticast.core.Files
 import com.quantisheet.quanticast.core.Movie
 import com.quantisheet.quanticast.core.Plan
@@ -80,9 +81,10 @@ fun PlayerScreen(r: Store.Recording, close: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val cut = a > 0.01 || b < r.seconds - 0.01
     DisposableEffect(Unit) {
+        Cloud.open(r.file)
         val l = object : Player.Listener { override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying } }
         player.addListener(l)
-        onDispose { player.removeListener(l); player.release(); movie?.close() }
+        onDispose { player.removeListener(l); player.release(); movie?.close(); Cloud.open(null) }
     }
     // Stop at the end handle while trimming.
     LaunchedEffect(playing, b) { while (playing) { if (player.currentPosition / 1000.0 >= b) { player.pause(); player.seekTo((a * 1000).toLong()) }; delay(50) } }

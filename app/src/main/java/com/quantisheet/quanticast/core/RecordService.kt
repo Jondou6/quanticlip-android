@@ -19,6 +19,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.quantisheet.quanticast.MainActivity
 import com.quantisheet.quanticast.R
+import com.quantisheet.quanticast.cloud.Cloud
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -69,6 +70,7 @@ class RecordService : Service() {
             ?: return fail("Android didn't give QuantiClip the screen.")
         val r = ScreenRecorder(this, projection, Store.recordingsDir(this), mic && hearing, hearing, Quality.of(Store.prefs(this).getString("quality", null))) { result ->
             Live.ended.value = result; Live.set(Live.State.Idle); recorder = null
+            Cloud.init(this); Cloud.recordingEnded(when (result) { is ScreenRecorder.Result.Saved -> result.file; is ScreenRecorder.Result.Failed -> result.file; ScreenRecorder.Result.Nothing -> null })
             requestTile(); ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf()
         }
         try { r.start() } catch (e: Exception) { runCatching { projection.stop() }; return fail(e.message ?: "The recording couldn't start.") }

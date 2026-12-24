@@ -17,7 +17,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.quantisheet.quanticast.ui.hasTouch
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import com.quantisheet.quanticast.cloud.Cloud
+import com.quantisheet.quanticast.cloud.FakeDropbox
+import com.quantisheet.quanticast.core.Store
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
@@ -100,7 +111,52 @@ class TvTour {
         photo("tv-3b-after-back")
         // After the player, the remote must still get around: up to the tabs and over to Snap.
         tab("Snap"); waitFor(hasTestTag("sample"))
+    }
 
+    /** Signs in to a pretend Dropbox the way a person would: scan the square on the TV with a phone, and paste the code there. */
+    @Test fun saveToTheCloud() = FakeDropbox().use { d ->
+        waitFor(hasText("Recording sample"), 90_000)
+        compose.runOnIdle { Cloud.signOut(); Cloud.standInDropbox(d.hosts) }
+        compose.waitUntil(5_000) { focused("record") }
+        reach("save-to", KeyEvent.KEYCODE_DPAD_DOWN); photo("tv-6-save-to-row")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(10_000) { focused("place-here") }; photo("tv-7-save-to")
+        reach("place-Dropbox", KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("square"))
+        // A wrong code first: the TV says so and shows a new square.
+        val first = scan(); assertEquals("ok", phone(first, "wrong")); waitFor(hasTestTag("connect-problem")); photo("tv-8-wrong-code")
+        compose.waitUntil(10_000) { runCatching { scan() }.getOrNull().let { it != null && it != first } }
+        photo("tv-9-scan"); assertEquals("ok", phone(scan(), "good-code"))
+        compose.waitUntil(20_000) { focused("place-Dropbox") }; photo("tv-10-signed-in")
+        compose.onNodeWithTag("keep").assertIsOff() // a TV has little room, so recordings move by default
+        reach("folder", KeyEvent.KEYCODE_DPAD_DOWN); reach("keep", KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_BACK)
+        compose.waitUntil(10_000) { focused("record") }
 
+        val f = newRecording("Recording for the cloud")
+        waitFor(hasTestTag("moved"), 60_000); photo("tv-11-moved")
+        assertTrue("it arrived whole", (d.files["/QuantiClip/${f.name}"]?.size ?: 0) > 10_000)
+        assertFalse("it was cleared off the TV", f.exists())
+        assertTrue("older recordings stay", File(Store.recordingsDir(context), "Recording sample.mp4").exists())
+        // The remote still gets around.
+        tab("Snap"); waitFor(hasTestTag("sample"))
+        compose.runOnIdle { Cloud.signOut() }
+    }
+
+    /** Reads the square code off a picture of the screen, as a phone's camera would. */
+    private fun scan(): String {
+        val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot(); val px = IntArray(b.width * b.height)
+        b.copy(Bitmap.Config.ARGB_8888, false).getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(b.width, b.height, px))), mapOf(DecodeHintType.TRY_HARDER to true)).text
+    }
+
+    /** What the page does on the phone: scramble [text] with the key after the # and post it. */
+    private fun phone(address: String, text: String): String {
+        val u = java.net.URI(address); val k = java.util.Base64.getUrlDecoder().decode(u.fragment)
+        val body = text.toByteArray().mapIndexed { i, c -> "%02x".format((c.toInt() xor k[i].toInt()) and 255) }.joinToString("")
+        return java.net.Socket(u.host, u.port).use { s ->
+            s.getOutputStream().apply { write("POST ${u.path} HTTP/1.1\r\nHost: tv\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray()); flush() }
+            String(s.getInputStream().readBytes()).substringAfterLast("\r\n")
+        }
     }
 }

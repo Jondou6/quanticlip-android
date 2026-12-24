@@ -151,13 +151,15 @@ fun MovedList(items: List<Item>, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(i.name.removeSuffix(".mp4"), style = Type.body, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(i.shown + "  ·  " + DateUtils.getRelativeTimeSpanString(i.sentAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), style = Type.footnote, color = p.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(i.shown + "  ·  " + ago(i.sentAt), style = Type.footnote, color = p.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
     }
 }
+
+private fun ago(at: Long, now: Long = System.currentTimeMillis()): CharSequence = if (now - at < DateUtils.MINUTE_IN_MILLIS) "Just now" else DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS)
 
 // ---- The Save to screen ----
 
@@ -231,7 +233,7 @@ private fun Choose(connect: (Place) -> Unit, folders: () -> Unit) {
                 val c = LocalContext.current
                 val hour = remember { val q = Quality.of(Store.prefs(c).getString("quality", null)); (Plan.videoBitsPerSecond(1920, 1080, 30, q) + Plan.audioBitsPerSecond(q)) * 450L }
                 val free = remember(Cloud.items) { Store.recordingsDir(c).usableSpace }
-                Hint(Glyph.Info, "Each recording is written on this $device first, so a dropped connection can't spoil it, and uploads when you stop. An hour needs about ${Plan.size(hour)}. This $device has ${Plan.size(free)} free.", Modifier.fillMaxWidth())
+                Hint(Glyph.Info, "Each recording is written on this $device first, so a dropped connection can't spoil it, and uploads when you stop. An hour needs about ${Plan.about(hour)}. This $device has ${Plan.about(free)} free.", Modifier.fillMaxWidth())
             } else if (touch) Hint(Glyph.Info, "For any other app on this device, such as ${if (Place.Box in Cloud.places) "" else "Box or "}WeTransfer, open a recording and press Share.", Modifier.fillMaxWidth())
             if (Cloud.account != null) TextAction("Sign out of ${Cloud.place.label}", Modifier.padding(top = 10.dp).testTag("sign-out")) { Cloud.signOut() }
         }
@@ -271,7 +273,7 @@ private fun WithPhone(to: Place, done: () -> Unit, type: () -> Unit) {
         onDispose { link?.close() }
     }
     DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
-    Row(Modifier.widthWide().padding(top = 24.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.widthWide().padding(top = 16.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         address?.let { Square(it, 260.dp, Modifier.testTag("square")) }
         Column(Modifier.weight(1f, fill = false)) {
             if (Cloud.signingIn) Text("Connecting to ${to.label}…", style = Type.title, color = p.ink)
@@ -323,7 +325,7 @@ private fun InBrowser(to: Place, done: () -> Unit) {
             if (opened && !Cloud.signingIn) Text("Waiting for you to finish in the browser", style = Type.footnote, color = p.soft, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
             trouble(Modifier.padding(top = 12.dp))
         }
-    } else Row(Modifier.widthWide().padding(top = 24.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+    } else Row(Modifier.widthWide().padding(top = 16.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         Square(signIn.page, 260.dp, Modifier.testTag("square"))
         Column(Modifier.weight(1f, fill = false)) {
             if (Cloud.signingIn) Text("Connecting to ${to.label}…", style = Type.title, color = p.ink)
@@ -400,7 +402,7 @@ private fun Entry(value: String, change: (String) -> Unit, hint: String, type: K
     BasicTextField(value, change, modifier.fillMaxWidth()
         // Up and down leave the field, or a remote would be stuck in it.
         .onPreviewKeyEvent { e -> if (e.key != Key.DirectionUp && e.key != Key.DirectionDown) false else { if (e.type == KeyEventType.KeyDown) focus.moveFocus(if (e.key == Key.DirectionUp) FocusDirection.Up else FocusDirection.Down); true } }
-        .ring(src, RoundedCornerShape(14.dp)).semantics { contentDescription = hint },
+        .ring(src, RoundedCornerShape(14.dp), lift = 1f).semantics { contentDescription = hint },
         textStyle = Type.body.copy(color = p.ink), cursorBrush = SolidColor(Red), singleLine = true, interactionSource = src,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = type, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.moveFocus(FocusDirection.Down); go() }),
         decorationBox = { inner -> Box(Modifier.clip(RoundedCornerShape(14.dp)).background(p.fill).padding(horizontal = 16.dp, vertical = 14.dp)) { if (value.isEmpty()) Text(hint, style = Type.body, color = p.faint); inner() } })
@@ -472,7 +474,7 @@ private val RowShape = RoundedCornerShape(14.dp)
 @Composable
 private fun Line(icon: ImageVector, title: String, words: String?, modifier: Modifier = Modifier, tint: Color = LocalPalette.current.soft, enabled: Boolean = true, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
-    RowBody(icon, title, words, modifier.ring(src, RowShape).clip(RowShape).alpha(if (enabled) 1f else 0.45f).clickable(src, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick), tint) {
+    RowBody(icon, title, words, modifier.ring(src, RowShape, lift = 1f).clip(RowShape).alpha(if (enabled) 1f else 0.45f).clickable(src, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick), tint) {
         Icon(Glyph.Next, null, Modifier.size(16.dp), tint = LocalPalette.current.faint)
     }
 }
@@ -481,7 +483,7 @@ private fun Line(icon: ImageVector, title: String, words: String?, modifier: Mod
 @Composable
 private fun Choice(icon: ImageVector, title: String, words: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
-    RowBody(icon, title, words, modifier.ring(src, RowShape).clip(RowShape).selectable(chosen, src, LocalIndication.current, role = Role.RadioButton, onClick = onClick), if (chosen) Red else LocalPalette.current.soft) {
+    RowBody(icon, title, words, modifier.ring(src, RowShape, lift = 1f).clip(RowShape).selectable(chosen, src, LocalIndication.current, role = Role.RadioButton, onClick = onClick), if (chosen) Red else LocalPalette.current.soft) {
         Box(Modifier.size(22.dp)) { if (chosen) Icon(Glyph.Check, null, Modifier.fillMaxSize(), tint = Red) }
     }
 }
@@ -489,7 +491,7 @@ private fun Choice(icon: ImageVector, title: String, words: String, chosen: Bool
 @Composable
 private fun Toggle(icon: ImageVector, title: String, words: String, on: Boolean, modifier: Modifier, change: (Boolean) -> Unit) {
     val p = LocalPalette.current; val src = remember { MutableInteractionSource() }
-    RowBody(icon, title, words, modifier.ring(src, RowShape).clip(RowShape).toggleable(on, src, LocalIndication.current, role = Role.Switch, onValueChange = change), p.soft) {
+    RowBody(icon, title, words, modifier.ring(src, RowShape, lift = 1f).clip(RowShape).toggleable(on, src, LocalIndication.current, role = Role.Switch, onValueChange = change), p.soft) {
         Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = Red, checkedThumbColor = Color.White, uncheckedThumbColor = Color.White, uncheckedTrackColor = p.fill, uncheckedBorderColor = Color.Transparent))
     }
 }

@@ -5,6 +5,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** File sizes and rates, the same rules as on Windows, Mac and iPhone. */
 enum class Quality(val label: String) {
@@ -33,6 +34,9 @@ object Plan {
     fun audioBitsPerSecond(q: Quality) = if (q == Quality.Small) 96_000 else 192_000
 
     fun clock(seconds: Double): String { val s = seconds.coerceAtLeast(0.0).toLong(); return "%02d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) }
+
+    /** A size for a sentence, without digits nobody needs. */
+    fun about(bytes: Long): String = if (bytes < 1_000_000_000) "${(bytes / 1e7).roundToInt() * 10} MB" else "%.1f GB".format(bytes / 1e9)
 
     fun size(bytes: Long): String = when {
         bytes < 1000 -> "$bytes bytes"

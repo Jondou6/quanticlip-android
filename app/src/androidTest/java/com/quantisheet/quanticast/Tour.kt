@@ -160,7 +160,7 @@ class Tour {
         waitFor(hasText("ShareFile / Personal Folders / QuantiClip")); photo("17-sharefile-signed-in")
         compose.onNodeWithTag("folder").performScrollTo().performClick()
         waitFor(hasText("Bids")); photo("18-sharefile-folders"); compose.onNodeWithText("Bids").performClick()
-        waitFor(hasTestTag("folder-use")); compose.onNodeWithTag("folder-use").performClick()
+        waitFor(hasTestTag("folder-new")); compose.onNodeWithTag("folder-use").performClick()
         waitFor(hasText("ShareFile / Bids")); compose.onNodeWithTag("save-to-back").performClick()
         val f = newRecording("Recording for ShareFile")
         waitFor(hasText("In ShareFile", substring = true), 60_000)

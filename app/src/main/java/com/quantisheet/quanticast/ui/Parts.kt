@@ -72,11 +72,11 @@ fun Modifier.press(source: MutableInteractionSource): Modifier {
     return this.scale(k)
 }
 
-/** Where the remote's focus is: the control lifts a little and gets a clear ring, as on a TV. */
+/** Where the remote's focus is: the control lifts a little and gets a clear ring, as on a TV. Rows inside a panel keep [lift] at 1, or the panel's edge would cut them off. */
 @Composable
-fun Modifier.ring(source: MutableInteractionSource, shape: androidx.compose.ui.graphics.Shape, color: Color = Red): Modifier {
+fun Modifier.ring(source: MutableInteractionSource, shape: androidx.compose.ui.graphics.Shape, color: Color = Red, lift: Float = 1.05f): Modifier {
     val on by source.collectIsFocusedAsState()
-    val k by animateFloatAsState(if (on) 1.05f else 1f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift")
+    val k by animateFloatAsState(if (on) lift else 1f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift")
     // The same modifiers whether focused or not, so the focus itself is never rebuilt when the ring appears.
     return this.scale(k).border(BorderStroke(3.dp, if (on) color else Color.Transparent), shape)
 }

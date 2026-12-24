@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.quantisheet.quanticast.cloud.Cloud
 import com.quantisheet.quanticast.core.Live
 import com.quantisheet.quanticast.core.Plan
 import com.quantisheet.quanticast.core.Store
@@ -63,6 +64,7 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
     val live = state is Live.State.Recording
     val busy = state is Live.State.Starting || state is Live.State.Finishing
     var open by remember { mutableStateOf<Store.Recording?>(null) }
+    var saveTo by remember { mutableStateOf(false) }
     LaunchedEffect(Store.opened) { Store.opened?.let { open = it; Store.opened = null } }
 
     val wide = LocalWide.current; val touch = LocalTouch.current
@@ -72,8 +74,8 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
     // A closed dialog can leave the page's own window without key focus, so the arrows do nothing; take it back first.
     val view = androidx.compose.ui.platform.LocalView.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    LaunchedEffect(touch, open == null) {
-        if (!touch && open == null) {
+    LaunchedEffect(touch, open == null && !saveTo) {
+        if (!touch && open == null && !saveTo) {
             var waited = 0; while (!view.hasWindowFocus() && waited < 3000) { delay(50); waited += 50 }
             delay(100); focusManager.clearFocus(force = true); view.requestFocus(); runCatching { first.requestFocus() }
         }
@@ -96,6 +98,7 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
                 Spacer(Modifier.height(22.dp))
                 Divider()
                 MicRow(live)
+                SaveToRow(live) { saveTo = true }
                 Spacer(Modifier.height(14.dp))
                 if (touch) { Hint(Glyph.Tile, "You can also start and stop from Quick Settings: swipe down twice, tap Edit, and add Record screen.", Modifier.fillMaxWidth()); Spacer(Modifier.height(10.dp)) }
                 Hint(Glyph.Info, "Phone calls and the other people in most meeting apps aren't shared by Android, and some apps hide protected video. Your microphone is still recorded.", Modifier.fillMaxWidth())
@@ -105,11 +108,15 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
     val list: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             SectionLabel("Recordings")
-            if (Store.recordings.isEmpty()) Text("Your recordings appear here, ready to play, trim, save to your gallery or share.", style = Type.footnote, color = p.soft, modifier = Modifier.padding(horizontal = 4.dp))
+            val moved = Cloud.items.filter { i -> i.sent && Store.recordings.none { it.file.path == i.path } }
+            if (Store.recordings.isEmpty() && moved.isNotEmpty()) Unit
+            else if (Store.recordings.isEmpty()) Text("Your recordings appear here, ready to play, trim, save to your gallery or share.", style = Type.footnote, color = p.soft, modifier = Modifier.padding(horizontal = 4.dp))
             else {
                 Panel(Modifier.fillMaxWidth(), padding = 0.dp) { Store.recordings.forEachIndexed { i, r -> if (i > 0) Divider(Modifier.padding(start = 64.dp)); RecordingRow(r) { open = r } } }
                 Text("$press one to play, trim, save to your gallery or share it.", style = Type.footnote, color = p.soft, modifier = Modifier.padding(start = 4.dp, top = 10.dp))
             }
+            UploadLine(live)
+            if (moved.isNotEmpty()) MovedList(moved, Modifier.padding(top = if (Store.recordings.isEmpty()) 0.dp else 26.dp))
         }
     }
 
@@ -125,6 +132,7 @@ fun RecordScreen(record: (Boolean) -> Unit, stop: () -> Unit) {
         }
     }
     open?.let { r -> PlayerScreen(r) { open = null } }
+    if (saveTo) SaveToScreen { saveTo = false }
 }
 
 @Composable
@@ -183,12 +191,13 @@ private fun RecordingRow(r: Store.Recording, open: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(r.name, style = Type.body, color = p.ink, maxLines = 1)
-            Text("${Plan.clock(r.seconds)}  ·  ${Plan.size(r.bytes)}", style = Type.footnote.copy(fontFeatureSettings = "tnum"), color = p.soft)
+            Text("${Plan.clock(r.seconds)}  ·  ${Plan.size(r.bytes)}${uploadWords(r)?.let { "  ·  $it" } ?: ""}", maxLines = 1, style = Type.footnote.copy(fontFeatureSettings = "tnum"), color = p.soft)
         }
         Box {
             Round(Glyph.More, "Options for ${r.name}", filled = false, tint = p.soft) { menu = true }
             DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = p.raised) {
                 DropdownMenuItem({ Text("Share", style = Type.body) }, { menu = false; Store.share(c, r.file, "video/mp4") }, leadingIcon = { Icon(Glyph.Share, null) })
+                if (Cloud.account != null && Cloud.items.none { it.path == r.file.path }) DropdownMenuItem({ Text("Send to ${Cloud.place.label}", style = Type.body) }, { menu = false; Cloud.sendByHand(r) }, leadingIcon = { Icon(Glyph.CloudUp, null) })
                 DropdownMenuItem({ Text("Save to gallery", style = Type.body) }, { menu = false; Store.saveToGallery(r.file) }, leadingIcon = { Icon(Glyph.Save, null) })
                 DropdownMenuItem({ Text("Delete", style = Type.body, color = Red) }, { menu = false; Store.delete(r.file) }, leadingIcon = { Icon(Glyph.Trash, null, tint = Red) })
             }

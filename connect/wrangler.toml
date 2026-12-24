@@ -1,0 +1,22 @@
+# QuantiClip's sign-in helper for Box and ShareFile. README.md says how to put it up.
+name = "quanticlip-connect"
+main = "worker.js"
+compatibility_date = "2026-07-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "connect.quantisuite.com", custom_domain = true }]
+
+# No request logs: addresses and answers here belong to people's sign-ins.
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "HANDOFF"
+class_name = "Handoff"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Handoff"]
+
+# Set with "npx wrangler secret put NAME", never here:
+# BOX_CLIENT_ID, BOX_CLIENT_SECRET, SHAREFILE_CLIENT_ID, SHAREFILE_CLIENT_SECRET

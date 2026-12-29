@@ -1,4 +1,4 @@
-# Builds the Linux packages, then installs the .deb and the sealed snap and makes a short recording with each.
+# Builds the Linux packages, then installs the .deb and the sealed snap, and makes a short recording with each and with the AppImage.
 name: Linux
 on:
   push:
@@ -31,9 +31,10 @@ jobs:
           sudo loginctl enable-linger "$USER"; export XDG_RUNTIME_DIR=/run/user/$(id -u) DISPLAY=:9; export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
           Xvfb :9 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 2; openbox & pulseaudio --start --exit-idle-time=-1; sleep 1; R=0
           curl -sS -m 20 -o /tmp/c.bz2 -w 'Cisco: %{http_code}, %{size_download} bytes, %{redirect_url}\n' http://ciscobinary.openh264.org/libopenh264-2.4.1-linux64.7.so.bz2 || true; sha256sum /tmp/c.bz2 || true
+          X=$(mktemp -d); I=$(echo "$PWD"/dist/*.AppImage); chmod +x "$I"; mkdir $X/c $X/d
           S=~/snap/quanticlip/current/.config/quanticlip/settings.ini
           one() { echo "== $1, $2"; CODEC=$2 SETTINGS=$3 bash linux/test/smoke.sh $1 || R=1; mv /tmp/smoke.png "/tmp/smoke-$4-$2.png"; pkill quanticlip; sleep 2; }
-          for v in h264 vp9; do one /usr/bin/quanticlip $v ~/.config/quanticlip/settings.ini deb; one /snap/bin/quanticlip $v $S snap; sed -i 's/^H264=1/H264=0/' ~/.config/quanticlip/settings.ini $S; done
+          for v in h264 vp9; do one /usr/bin/quanticlip $v ~/.config/quanticlip/settings.ini deb; one /snap/bin/quanticlip $v $S snap; XDG_CONFIG_HOME=$X/c XDG_DATA_HOME=$X/d one $I $v $X/c/quanticlip/settings.ini appimage; sed -i 's/^H264=1/H264=0/' ~/.config/quanticlip/settings.ini $S $X/c/quanticlip/settings.ini; done
           ! strings -a /usr/lib/quanticlip/* /snap/quanticlip/current/usr/lib/* /snap/quanticlip/current/usr/bin/* | grep -q CWelsH264SVCEncoder || { echo 'An H.264 encoder is bundled'; R=1; }
           sudo journalctl -k --since -5min | grep -i 'apparmor.*quanticlip' | grep DENIED | head -20 || true
           grep -q MeetingQuality ~/snap/quanticlip/current/.config/quanticlip/settings.ini || { echo 'The snap could not save its settings'; R=1; }; exit $R

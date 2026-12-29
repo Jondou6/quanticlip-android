@@ -30,8 +30,9 @@ jobs:
         run: |
           sudo loginctl enable-linger "$USER"; export XDG_RUNTIME_DIR=/run/user/$(id -u) DISPLAY=:9; export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
           Xvfb :9 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 2; openbox & pulseaudio --start --exit-idle-time=-1; sleep 1; R=0
-          for c in /usr/bin/quanticlip /snap/bin/quanticlip; do echo "== $c"; bash linux/test/smoke.sh $c || R=1; mv /tmp/smoke.png "/tmp/smoke-$(echo $c | cut -d/ -f2).png"; pkill quanticlip; sleep 1; done
-          sudo journalctl -k --since -5min | grep -i 'apparmor.*quanticlip' | grep DENIED | head -20 || true; exit $R
+          for c in /usr/bin/quanticlip /snap/bin/quanticlip; do echo "== $c"; bash linux/test/smoke.sh $c || R=1; mv /tmp/smoke.png "/tmp/smoke-$(echo $c | cut -d/ -f2).png"; pkill quanticlip; sleep 2; done
+          sudo journalctl -k --since -5min | grep -i 'apparmor.*quanticlip' | grep DENIED | head -20 || true
+          grep -q MeetingQuality ~/snap/quanticlip/current/.config/quanticlip/settings.ini || { echo 'The snap could not save its settings'; R=1; }; exit $R
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: QuantiClip-Linux, path: "dist/*.*\n/tmp/smoke-*.png", retention-days: 14 }

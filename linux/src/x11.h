@@ -42,8 +42,10 @@ struct X11 {
         if (g.size() == 4) { b.x += (int)g[0]; b.y += (int)g[2]; b.w -= (int)(g[0] + g[1]); b.h -= (int)(g[2] + g[3]); } else if (f.size() == 4) { b.x -= (int)f[0]; b.y -= (int)f[2]; b.w += (int)(f[0] + f[1]); b.h += (int)(f[2] + f[3]); }
         return b.w > 0 && b.h > 0;
     }
+    bool isClient(Window w) { return !prop(w, "WM_STATE").empty(); }
+    void children(Window w, std::vector<Window> &v, int deep) { Window r, p, *k = nullptr; unsigned n = 0; if (!XQueryTree(d, w, &r, &p, &k, &n)) return; for (unsigned i = n; i--;) { XWindowAttributes at; if (!attr(k[i], at) || at.map_state != IsViewable || at.c_class != InputOutput || at.override_redirect) continue; size_t was = v.size(); if (isClient(k[i])) { v.push_back(k[i]); continue; } if (deep) children(k[i], v, deep - 1); if (v.size() == was && deep == 3 && !title(k[i]).empty()) v.push_back(k[i]); } if (k) XFree(k); } // for desktops that publish no list, such as Linux inside Windows
     std::vector<Window> list() { // programs' windows, frontmost first
-        std::vector<Window> v; auto s = prop(root, "_NET_CLIENT_LIST_STACKING"); if (s.empty()) s = prop(root, "_NET_CLIENT_LIST"); Atom dk = a("_NET_WM_WINDOW_TYPE_DESKTOP"), dock = a("_NET_WM_WINDOW_TYPE_DOCK"); int me = getpid();
+        std::vector<Window> v; auto s = prop(root, "_NET_CLIENT_LIST_STACKING"); if (s.empty()) s = prop(root, "_NET_CLIENT_LIST"); Atom dk = a("_NET_WM_WINDOW_TYPE_DESKTOP"), dock = a("_NET_WM_WINDOW_TYPE_DOCK"); int me = getpid(); if (s.empty()) { std::vector<Window> k; children(root, k, 3); for (size_t i = k.size(); i--;) s.push_back((long)k[i]); }
         for (size_t i = s.size(); i--;) { Window w = (Window)s[i]; bool skip = pid(w) == me; for (long t : prop(w, "_NET_WM_WINDOW_TYPE")) if ((Atom)t == dk || (Atom)t == dock) skip = true; if (!skip) v.push_back(w); } return v;
     }
     Window clientAt(int x, int y) { Box4 b; for (Window w : list()) if (shown(w) && frame(w, b) && b.has(x, y)) return w; return 0; }

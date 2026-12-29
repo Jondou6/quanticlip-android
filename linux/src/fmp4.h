@@ -33,7 +33,7 @@ template <class F> static void nals(const uint8_t *p, size_t n, F f) {
 
 struct Writer {
     struct Sample { Buf data; int64_t t; bool key; };
-    struct Track { uint32_t id = 0, scale = 0; bool video = false; Buf entry; std::vector<Sample> wait; int64_t lastT = -1; uint32_t lastDur = 0; uint32_t w = 0, h = 0; };
+    struct Track { uint32_t id = 0, scale = 0; bool video = false, raw = false; Buf entry; std::vector<Sample> wait; int64_t lastT = -1; uint32_t lastDur = 0; uint32_t w = 0, h = 0; };
     FILE *f = nullptr;
     std::vector<Track> tracks;
     std::mutex lock;
@@ -55,6 +55,17 @@ struct Writer {
             const char *name = "QuantiClip"; Buf nm(32, 0); nm[0] = 10; for (int i = 0; i < 10; i++) nm[1 + i] = (uint8_t)name[i]; e.insert(e.end(), nm.begin(), nm.end());
             w16(e, 0x18); w16(e, 0xFFFF);
             { Scope c(e, cc("avcC")); w8(e, 1); w8(e, sps[1]); w8(e, sps[2]); w8(e, sps[3]); w8(e, 0xFF); w8(e, 0xE1); w16(e, (uint32_t)sps.size()); e.insert(e.end(), sps.begin(), sps.end()); w8(e, 1); w16(e, (uint32_t)pps.size()); e.insert(e.end(), pps.begin(), pps.end()); }
+        }
+        tracks.push_back(std::move(t)); return (int)tracks.size() - 1;
+    }
+
+    int addVp9(uint32_t w, uint32_t h, uint32_t fps) { // 8 bits, 4:2:0, BT.709; pictures are stored as they come
+        Track t; t.id = (uint32_t)tracks.size() + 1; t.scale = 90000; t.video = t.raw = true; t.w = w; t.h = h; uint64_t px = (uint64_t)w * h, rate = px * fps; Buf &e = t.entry;
+        static const struct { uint32_t level; uint64_t px, rate; } lv[] = {{10, 36864, 829440}, {20, 122880, 4608000}, {21, 245760, 9216000}, {30, 552960, 20736000}, {31, 983040, 36864000}, {40, 2228224, 83558400}, {41, 2228224, 160432128}, {50, 8912896, 311951360}, {51, 8912896, 588251136}}; uint32_t level = 52; for (auto &l : lv) if (px <= l.px && rate <= l.rate) { level = l.level; break; }
+        {
+            Scope s(e, cc("vp09")); zeros(e, 6); w16(e, 1); zeros(e, 16); w16(e, w); w16(e, h); w32(e, 0x00480000); w32(e, 0x00480000); w32(e, 0); w16(e, 1);
+            const char *name = "QuantiClip"; Buf nm(32, 0); nm[0] = 10; for (int i = 0; i < 10; i++) nm[1 + i] = (uint8_t)name[i]; e.insert(e.end(), nm.begin(), nm.end()); w16(e, 0x18); w16(e, 0xFFFF);
+            { Scope c(e, cc("vpcC")); w32(e, 1u << 24); w8(e, 0); w8(e, level); w8(e, 8 << 4 | 1 << 1); w8(e, 1); w8(e, 1); w8(e, 1); w16(e, 0); }
         }
         tracks.push_back(std::move(t)); return (int)tracks.size() - 1;
     }
@@ -81,7 +92,7 @@ struct Writer {
         std::lock_guard<std::mutex> g(lock);
         if (!f || started || tracks.empty()) return false;
         t0 = firstUs; Buf o;
-        { Scope s(o, cc("ftyp")); w32(o, cc("isom")); w32(o, 0x200); w32(o, cc("isom")); w32(o, cc("iso6")); w32(o, cc("avc1")); w32(o, cc("mp41")); }
+        { Scope s(o, cc("ftyp")); w32(o, cc("isom")); w32(o, 0x200); w32(o, cc("isom")); w32(o, cc("iso6")); bool raw = false; for (auto &t : tracks) raw |= t.raw; w32(o, cc(raw ? "iso2" : "avc1")); w32(o, cc("mp41")); }
         {
             Scope m(o, cc("moov"));
             { Scope s(o, cc("mvhd")); w32(o, 0); w32(o, 0); w32(o, 0); w32(o, 1000); w32(o, 0); w32(o, 0x10000); w16(o, 0x100); zeros(o, 10);
@@ -119,7 +130,7 @@ struct Writer {
         int64_t at = (int64_t)((long double)(us - t0) * t.scale / 1000000 + .5L);
         if (at <= t.lastT) at = t.lastT + 1; // never backwards
         Sample s; s.t = at; s.key = key;
-        if (t.video) {
+        if (t.video && !t.raw) {
             nals(p, n, [&](const uint8_t *q, size_t k) { int ty = q[0] & 31; if (ty == 7 || ty == 8 || ty == 9) return; w32(s.data, (uint32_t)k); s.data.insert(s.data.end(), q, q + k); if (ty == 5) s.key = true; });
             if (s.data.empty()) return true;
         } else s.data.assign(p, p + n);

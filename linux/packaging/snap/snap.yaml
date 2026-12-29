@@ -19,4 +19,4 @@ apps:
     desktop: meta/gui/quanticlip.desktop
     common-id: com.quantisuite.QuantiClip
     slots: [bus]
-    plugs: [desktop, desktop-legacy, wayland, x11, audio-playback, audio-record, home, removable-media, screen-inhibit-control]
+    plugs: [desktop, desktop-legacy, wayland, x11, audio-playback, audio-record, home, removable-media, network, screen-inhibit-control]

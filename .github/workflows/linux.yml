@@ -24,13 +24,16 @@ jobs:
         run: docker build -q -t qc linux/packaging && docker run --rm -v "$PWD/linux":/src:ro -v "$PWD/dist":/out qc bash /src/packaging/build.sh /out && sudo chown -R "$USER" dist
       - name: Install them
         run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox pulseaudio ffmpeg imagemagick x11-utils ./dist/quanticlip_*.deb >/dev/null
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox pulseaudio ffmpeg imagemagick xdotool x11-utils ./dist/quanticlip_*.deb >/dev/null
           sudo snap install --dangerous dist/quanticlip_*.snap; sudo snap connect quanticlip:audio-record; snap connections quanticlip
       - name: Record with each
         run: |
           sudo loginctl enable-linger "$USER"; export XDG_RUNTIME_DIR=/run/user/$(id -u) DISPLAY=:9; export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
           Xvfb :9 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 2; openbox & pulseaudio --start --exit-idle-time=-1; sleep 1; R=0
-          for c in /usr/bin/quanticlip /snap/bin/quanticlip; do echo "== $c"; bash linux/test/smoke.sh $c || R=1; mv /tmp/smoke.png "/tmp/smoke-$(echo $c | cut -d/ -f2).png"; pkill quanticlip; sleep 2; done
+          S=~/snap/quanticlip/current/.config/quanticlip/settings.ini
+          one() { echo "== $1, $2"; CODEC=$2 SETTINGS=$3 bash linux/test/smoke.sh $1 || R=1; mv /tmp/smoke.png "/tmp/smoke-$4-$2.png"; pkill quanticlip; sleep 2; }
+          for v in h264 vp9; do one /usr/bin/quanticlip $v ~/.config/quanticlip/settings.ini deb; one /snap/bin/quanticlip $v $S snap; sed -i 's/^H264=1/H264=0/' ~/.config/quanticlip/settings.ini $S; done
+          ! strings -a /usr/lib/quanticlip/* /snap/quanticlip/current/usr/lib/* /snap/quanticlip/current/usr/bin/* | grep -q CWelsH264SVCEncoder || { echo 'An H.264 encoder is bundled'; R=1; }
           sudo journalctl -k --since -5min | grep -i 'apparmor.*quanticlip' | grep DENIED | head -20 || true
           grep -q MeetingQuality ~/snap/quanticlip/current/.config/quanticlip/settings.ini || { echo 'The snap could not save its settings'; R=1; }; exit $R
       - uses: actions/upload-artifact@v4

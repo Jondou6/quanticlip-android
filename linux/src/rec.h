@@ -7,7 +7,7 @@
 #include "wayland.h"
 struct Options {
     Box4 area; Window window = 0; std::shared_ptr<Screencast> cast; bool castWindow = false; Box4 crop; // an area of the screen, a window, or a stream from the desktop (and the part of it to keep)
-    int fps = 30, quality = 1; bool sound = true, mic = true, cursor = true, clicks = false, even = true; string soundId, micId, base, path; float unit = 1; // path: chosen when the file is made
+    int fps = 30, quality = 1; bool sound = true, mic = true, cursor = true, clicks = false, even = true, h264 = false; string soundId, micId, base, path; float unit = 1; // path: chosen when the file is made
 };
 static double videoMbps(int w, int h, int fps, int quality) { static const double at1080[] = {1.2, 4, 10}; return max(0.4, min(60.0, at1080[quality] * pow(w * (double)h / 2073600, 0.75) * (fps <= 15 ? 0.8 : fps > 30 ? 1.5 : 1))); }
 static int audioKbps(int quality) { return quality == 0 ? 96 : 192; }
@@ -31,9 +31,9 @@ static void scaleTo(const uint32_t *src, int sw, int sh, int sstr, uint32_t *dst
 class Recorder {
 public:
     std::function<void(int)> notify; // called from another thread: 0 done, 1 failed, 2 disk almost full
-    std::atomic<bool> running{false}, stopping{false}, micMissing{false}, micHeard{false}, soundMissing{false}, windowLost{false}, byItself{false}; std::atomic<int> endsIn{-1}, skipped{0}; std::atomic<float> level[2] = {}; string error; Options o;
+    std::atomic<bool> running{false}, stopping{false}, micMissing{false}, micHeard{false}, soundMissing{false}, windowLost{false}, byItself{false}, black{false}, unseen{false}, neverSeen{false}; std::atomic<int> endsIn{-1}, skipped{0}; std::atomic<float> level[2] = {}; string error; Options o;
     void start(const Options &opt) {
-        wait(); o = opt; error.clear(); failed = stopping = false; micMissing = micHeard = soundMissing = windowLost = false; paused = false; pausedTotal = 0; startT = 0; endT = -1; marks.clear(); endsIn = -1; byItself = false; soundAt = 0; goneT = -1; skipped = 0; ready = false; running = true; worker = std::thread([this] { run(); });
+        wait(); o = opt; error.clear(); failed = stopping = false; micMissing = micHeard = soundMissing = windowLost = false; paused = false; pausedTotal = 0; startT = 0; endT = -1; marks.clear(); endsIn = -1; byItself = false; black = unseen = neverSeen = false; soundAt = 0; goneT = -1; skipped = 0; ready = false; running = true; worker = std::thread([this] { run(); });
     }
     void stop() { std::lock_guard<std::mutex> l(m); if (stopping) return; endT = startT ? elapsedLocked() : 0; stopping = true; }
     void wait() { if (worker.joinable()) worker.join(); }
@@ -135,7 +135,7 @@ private:
         if (o.cast) { if (!o.cast->wait(5000)) fail("The desktop didn't send any pictures, so nothing was recorded.\n\n" + o.cast->why); else { std::lock_guard<std::mutex> l(o.cast->m); sw = o.crop.w ? o.crop.w : o.cast->pic.w; sh = o.crop.w ? o.crop.h : o.cast->pic.h; } }
         else if (!x.open()) fail(cant); else { if (o.window) { Box4 b; if (x.frame(o.window, b)) { sw = max(256, b.w); sh = max(144, b.h); } winPid = x.pid(o.window); } if (o.clicks) x.watchClicks(); }
         sw = max(16, sw) & ~1; sh = max(16, sh) & ~1; encodedSize(sw, sh, W, H);
-        if (!failed && !venc.open(W, H, o.fps, videoMbps(W, H, o.fps, o.quality))) fail("The video encoder could not start, so nothing was recorded.");
+        if (!failed && !venc.open(W, H, o.fps, videoMbps(W, H, o.fps, o.quality), o.h264)) fail("The video encoder could not start, so nothing was recorded.");
         if (!failed && (o.sound || o.mic)) { aenc.reset(new AudioEnc); if (!aenc->open(audioKbps(o.quality))) fail("The sound encoder could not start, so nothing was recorded."); }
         if (!failed) { for (int i = 0; i < 5; i++) { o.path = uniquePath(o.base); if (file.open(o.path.c_str())) { began = true; break; } } if (!began) { string why = strerror(errno); o.path.clear(); fail("A video can't be saved in this folder:\n" + dirOf(o.base) + "\n\nCheck that it exists and that you can save files there, or choose another with \"Save to\". (" + why + ")"); } }
         if (began) {
@@ -149,17 +149,22 @@ private:
     }
     bool write(const uint32_t *px, i64 us, bool key) {
         if (!venc.encode((const uint8_t *)px, W * 4, us / 1000, key)) { fail("The video encoder stopped working."); return false; } if (venc.out.empty()) return true;
-        if (!ready) { vt = file.addVideo((uint32_t)W, (uint32_t)H, venc.out.data(), venc.out.size()); at = -1; if (aenc) at = file.addAudio(RATE, 2, aenc->c->extradata, (size_t)aenc->c->extradata_size, (uint32_t)audioKbps(o.quality) * 1000); if (vt < 0 || (aenc && at < 0) || !file.start(0)) { fail("The recording could not be written."); return false; } ready = true; }
+        if (!ready) { vt = venc.vp9 ? file.addVp9((uint32_t)W, (uint32_t)H, (uint32_t)o.fps) : file.addVideo((uint32_t)W, (uint32_t)H, venc.out.data(), venc.out.size()); at = -1; if (aenc) at = file.addAudio(RATE, 2, aenc->c->extradata, (size_t)aenc->c->extradata_size, (uint32_t)audioKbps(o.quality) * 1000); if (vt < 0 || (aenc && at < 0) || !file.start(0)) { fail("The recording could not be written."); return false; } ready = true; }
         if (!file.sample(vt, venc.out.data(), venc.out.size(), us, venc.key)) { fail("The recording could not be written. Is the disk full or unplugged?"); return false; } return true;
     }
+    // Notices a picture that is black or can't be taken: nobody should find that out after the meeting.
+    static bool dark(const uint32_t *p, size_t n) { size_t lit = 0; for (size_t i = 0; i < n; i++) if ((p[i] & 0xE0E0E0) && ++lit > 40) return false; return true; }
+    i64 lookedAt = 0, litAt = 0, gotAt = 0; bool lit = false;
+    void look(const std::vector<uint32_t> &px, bool fresh, i64 t) { if (fresh) gotAt = t; if (t - lookedAt < 5000000 && lookedAt) return; lookedAt = max((i64)1, t); if ((fresh || o.cast) && !dark(px.data(), px.size())) { litAt = t; lit = true; } unseen = !o.cast && !windowLost && t - gotAt > 30000000; black = t - litAt > (lit ? 100000000 : 30000000); }
     void videoLoop(int sw, int sh) {
+        lookedAt = litAt = gotAt = 0; lit = false;
         std::vector<uint32_t> raw((size_t)sw * sh, 0xFF000000), pic, prev, small; bool shrink = W != sw || H != sh; if (shrink) small.resize((size_t)W * H); i64 next = 0, diskAt = 0, wroteAt = -1, keyAt = 0, pieceAt = 0; const i64 beat = 10000000 / o.fps;
         while (!failed) {
             if (!o.cast && o.clicks) x.clicks([&](bool d, int) { int a, b; if (d && x.pointer(a, b) && onTarget(a, b)) clicks.push_back({a, b, now100()}); down = d; });
             i64 t = elapsed(), due = next * beat; if (stopping && next > 0) break; if (t < due || (paused && next > 0)) { nap((int)max((i64)1, min((i64)10, paused ? 10 : (due - t) / 10000))); continue; }
             if (now100() - diskAt > 30000000) { diskAt = now100(); struct statvfs v; if (!statvfs(dirOf(o.path).c_str(), &v) && (unsigned long long)v.f_bavail * v.f_frsize < 150ull << 20) { stop(); notify(2); if (next > 0) break; } } // stop cleanly before the disk is completely full
             i64 idx = max(next, t / beat); if (next > 0) skipped += (int)(idx - next); next = idx + 1; i64 us = idx * beat / 10; // fell behind: skip, and keep the true time of this picture
-            bool fresh = o.cast ? grabCast(raw.data(), sw, sh) : o.window ? grabWindow(raw.data(), sw, sh) : x.grab(o.area, raw.data(), sw); const uint32_t *use = raw.data();
+            bool fresh = o.cast ? grabCast(raw.data(), sw, sh) : o.window ? grabWindow(raw.data(), sw, sh) : x.grab(o.area, raw.data(), sw); look(raw, fresh, t); const uint32_t *use = raw.data();
             if (!o.cast && (fresh || pic.empty())) { pic = raw; clicks.erase(std::remove_if(clicks.begin(), clicks.end(), [&](const Click &c) { return now100() - c.t > 5000000; }), clicks.end()); drawPointer(pic.data(), sw, sh); } if (!o.cast) use = pic.data();
             if (o.cast && o.cast->lost && !stopping) { byItself = true; stop(); } // sharing was ended from the desktop
             bool same = o.cast ? !fresh && wroteAt >= 0 : wroteAt >= 0 && prev.size() == pic.size() && !memcmp(prev.data(), pic.data(), pic.size() * 4); if (same && t - wroteAt < 5000000) continue; if (!o.cast) prev = pic; // a still screen needs few pictures
@@ -168,6 +173,6 @@ private:
             if (t - pieceAt > 20000000) { pieceAt = t; std::lock_guard<std::mutex> l(file.lock); if (!file.flush(false)) fail("The recording could not be written. Is the disk full or unplugged?"); } // at most two seconds are ever at risk
         }
         if (!failed && ready) { i64 last = elapsed() / 10 - 1000000 / o.fps; if (last > wroteAt / 10 + 1000000 / o.fps) { const uint32_t *use = o.cast ? raw.data() : pic.data(); if (shrink) use = small.data(); write(use, last, false); } }
-        if (!ready) ready = true;
+        neverSeen = !lit; if (!ready) ready = true;
     }
 };

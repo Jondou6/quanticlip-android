@@ -2,7 +2,7 @@
 #include "app.h"
 #include <glib-unix.h>
 static int onCommand(GApplication *app, GApplicationCommandLine *cl, gpointer) {
-    GVariantDict *o = g_application_command_line_get_options_dict(cl); bool fresh = !Main::the(); if (fresh) { auto *m = new Main; m->open(); } Main *m = Main::the(); bool did = false; for (int i = 0; i < Shortcuts::N; i++) if (g_variant_dict_contains(o, Shortcuts::flag(i) + 2)) { did = true; if (fresh) later(400, [i] { if (Main::the()) Main::the()->act(i); }); else m->act(i); } if (g_variant_dict_contains(o, "step")) { did = true; m->addStep(); } if (!did && !fresh && !m->bar) m->show(); (void)app; return 0;
+    GVariantDict *o = g_application_command_line_get_options_dict(cl); bool fresh = !Main::the(); if (fresh) { auto *m = new Main; m->open(); } Main *m = Main::the(); bool did = false; for (int i = 0; i < Shortcuts::N; i++) if (g_variant_dict_contains(o, Shortcuts::flag(i) + 2)) { did = true; if (fresh) later(400, [i] { if (Main::the()) Main::the()->act(i); }); else m->act(i); } if (fresh && !did) later(700, [] { if (Main::the()) Main::the()->offerCodec(); }); if (g_variant_dict_contains(o, "step")) { did = true; m->addStep(); } if (!did && !fresh && !m->bar) m->show(); (void)app; return 0;
 }
 static void onStartup(GApplication *app, gpointer) {
     gApp = GTK_APPLICATION(app); gX11 = GDK_IS_X11_DISPLAY(gdk_display_get_default()); if (gX11) gx.open(); loadFonts(); loadTheme(portal.dark()); GtkCssProvider *p = gtk_css_provider_new(); // the frame: rounded, with a soft shadow, and no title bar of its own

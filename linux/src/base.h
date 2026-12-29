@@ -25,7 +25,7 @@ using std::max; using std::min; using std::string;
 #define APP "QuantiClip"
 #define APP_ID "com.quantisuite.QuantiClip"
 #ifndef VERSION
-#define VERSION "0.1.0"
+#define VERSION "0.1.1"
 #endif
 
 static i64 now100() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (i64)t.tv_sec * 10000000 + t.tv_nsec / 100; } // 100 ns units, as on Windows

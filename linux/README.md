@@ -64,4 +64,4 @@ Why it works this way: Cisco pays the H.264 patent licence only for copies that 
 
 ## Linux inside Windows (WSLg)
 
-WSLg gives programs no picture of the whole screen and has no screen sharing service. Start with `GDK_BACKEND=x11 quanticlip` and record a single window. QuantiClip warns during and after a recording whose picture is black.
+WSLg gives programs no picture of the whole screen and has no screen sharing service. Start with `GDK_BACKEND=x11 quanticlip` and record a single window. If the AppImage doesn't start there, because the system doesn't allow FUSE, add `--appimage-extract-and-run` after its name. QuantiClip warns during and after a recording whose picture is black.

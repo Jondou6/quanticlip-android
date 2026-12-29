@@ -1,0 +1,8 @@
+QuantiClip for Linux
+Copyright 2026 QuantiSuite. All rights reserved.
+
+It includes:
+  Inter, a typeface by The Inter Project Authors (SIL Open Font License 1.1)
+  OpenH264 by Cisco Systems (BSD 2-Clause)
+  libavcodec-qc and libavutil-qc: FFmpeg 7.1 with only its AAC parts, unchanged, under the LGPL 2.1 or later. They are separate files that can be replaced. Source: https://github.com/FFmpeg/FFmpeg/tree/n7.1
+The AppImage and the snap also carry the system libraries they need, unchanged, from Ubuntu 22.04. Their licences are in the "libraries" folder next to this file.

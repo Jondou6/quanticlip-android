@@ -1,0 +1,37 @@
+# Builds the Linux packages, then installs the .deb and the sealed snap and makes a short recording with each.
+name: Linux
+on:
+  push:
+    branches: [main]
+    paths: ['linux/**', '.github/workflows/linux.yml']
+  pull_request:
+    paths: ['linux/**', '.github/workflows/linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with: { path: dist/deps, key: "linux-deps-${{ hashFiles('linux/packaging/deps.sh') }}" }
+      - name: Build the packages
+        run: docker build -q -t qc linux/packaging && docker run --rm -v "$PWD/linux":/src:ro -v "$PWD/dist":/out qc bash /src/packaging/build.sh /out && sudo chown -R "$USER" dist
+      - name: Install them
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox pulseaudio ffmpeg imagemagick x11-utils ./dist/quanticlip_*.deb >/dev/null
+          sudo snap install --dangerous dist/quanticlip_*.snap; sudo snap connect quanticlip:audio-record; snap connections quanticlip
+      - name: Record with each
+        run: |
+          sudo loginctl enable-linger "$USER"; export XDG_RUNTIME_DIR=/run/user/$(id -u) DISPLAY=:9; export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+          Xvfb :9 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 2; openbox & pulseaudio --start --exit-idle-time=-1; sleep 1; R=0
+          for c in /usr/bin/quanticlip /snap/bin/quanticlip; do echo "== $c"; bash linux/test/smoke.sh $c || R=1; mv /tmp/smoke.png "/tmp/smoke-$(echo $c | cut -d/ -f2).png"; pkill quanticlip; sleep 1; done
+          sudo journalctl -k --since -5min | grep -i 'apparmor.*quanticlip' | grep DENIED | head -20 || true; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: QuantiClip-Linux, path: "dist/*.*\n/tmp/smoke-*.png", retention-days: 14 }

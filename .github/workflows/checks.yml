@@ -16,4 +16,4 @@ jobs:
           PILOT_NAMES: ${{ secrets.PILOT_NAMES }}
         run: bash tools/pr-check.sh "origin/${{ github.base_ref }}"
       - name: Quanti branding (name, icon, TV banner)
-        run: bash tools/brand-check.sh
+        run: pip install -q pillow && bash tools/brand-check.sh

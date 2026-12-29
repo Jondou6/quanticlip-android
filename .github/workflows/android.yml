@@ -175,7 +175,7 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
       - name: Quanti branding before anything ships
-        run: bash tools/brand-check.sh
+        run: pip install -q pillow && bash tools/brand-check.sh
       - name: Signed APK and App Bundle
         env:
           KEY_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}

@@ -14,6 +14,12 @@ enabled = false
 name = "HANDOFF"
 class_name = "Handoff"
 
+# Requests a minute from one internet address. A waiting device asks 24 times a minute.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "7301"
+simple = { limit = 600, period = 60 }
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Handoff"]

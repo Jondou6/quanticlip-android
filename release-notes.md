@@ -9,6 +9,6 @@ Tested: build, unit tests, and the crash repair and trim checks. The full UI tou
 
 Saving to the cloud was tested with a pretend Dropbox and a real QuantiLink test server, not yet with a real Dropbox account or from a real TV.
 
-A live GoToMeeting call was tested and worked. Your microphone is always recorded.
+A live GoToMeeting call was tested and worked. The microphone is on by default.
 
 Needs Android 10 or later. Recordings stay on your device unless you choose to save them to Dropbox or QuantiLink, which is the only thing the internet permission is used for.

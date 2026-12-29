@@ -113,8 +113,8 @@ class ScreenRecorder(
         try {
             primary.startRecording(); second?.startRecording()
             val a = ShortArray(chunk * 2); val b = ShortArray(chunk * 2); val out = ByteArray(chunk * 4)
-            var frame0Us = -1L; var frames = 0L
-            val ts = AudioTimestamp()
+            var frame0Us = -1L; var clock: SoundClock? = null; var read = 0L; var chunks = 0
+            val ts = AudioTimestamp(); val silence = ByteArray(rate * 2 * 4)
             while (running) {
                 val want = if (monoPrimary) chunk else chunk * 2
                 var got = 0
@@ -123,12 +123,21 @@ class ScreenRecorder(
                 if (frame0Us < 0) {
                     frame0Us = if (primary.getTimestamp(ts, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) (ts.nanoTime - ts.framePosition * 1_000_000_000L / rate) / 1000
                     else System.nanoTime() / 1000 - chunk * 1_000_000L / rate
+                    clock = SoundClock(rate, frame0Us)
                 }
+                val sc = clock!!
                 if (monoPrimary) for (i in chunk - 1 downTo 0) { a[2 * i + 1] = a[i]; a[2 * i] = a[i] }
                 if (second != null) { val n = second.read(b, 0, chunk * 2, AudioRecord.READ_NON_BLOCKING); for (i in 0 until maxOf(0, n)) a[i] = (a[i] + b[i]).coerceIn(-32768, 32767).toShort() }
                 for (i in 0 until chunk * 2) { val s = a[i].toInt(); out[2 * i] = s.toByte(); out[2 * i + 1] = (s shr 8).toByte() }
-                writer.sound(out, out.size, frame0Us + frames * 1_000_000L / rate)
-                frames += chunk
+                // About twice a second, check the sound against Android's own clock and put in or leave out a little to stay in sync with the picture.
+                var skip = 0
+                if (++chunks % 24 == 0 && primary.getTimestamp(ts, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
+                    val fix = sc.correction(ts.nanoTime, ts.framePosition, read, chunk)
+                    if (fix > 0) { writer.sound(silence, fix * 4, sc.stampUs()); sc.wrote(fix); Log.i(TAG, "sound was early: added ${fix * 1000L / rate} ms of silence") }
+                    else if (fix < 0) { skip = -fix; Log.i(TAG, "sound was late: left out ${skip * 1000L / rate} ms") }
+                }
+                if (skip < chunk) { writer.sound(out.copyOfRange(skip * 4, out.size), (chunk - skip) * 4, sc.stampUs()); sc.wrote(chunk - skip) }
+                read += chunk
             }
         } catch (e: Exception) {
             Log.w(TAG, "sound stopped", e)

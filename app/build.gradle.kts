@@ -25,8 +25,8 @@ android {
         applicationId = "com.quantisheet.quanticast"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
         buildConfigField("String", "DROPBOX_KEY", "\"$dropboxKey\"")
         buildConfigField("String", "SIGN_IN", "\"$signIn\"")
         buildConfigField("String", "SIGN_IN_PLACES", "\"$signInPlaces\"")

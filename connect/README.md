@@ -10,6 +10,6 @@ A small Cloudflare Worker for `connect.quantisuite.com`. Box and ShareFile give 
 1. Register QuantiClip:
    - Box: a custom app with User Authentication (OAuth 2.0) in the [developer console](https://app.box.com/developers/console), allowed to read and write all files and folders, with the redirect address `https://connect.quantisuite.com/back/box`.
    - ShareFile: an [API key](https://api.sharefile.com/apikeys) with the redirect address `https://connect.quantisuite.com/back/sharefile`.
-2. `npx wrangler deploy`, in the Cloudflare account that has quantisuite.com. It makes the `connect` address by itself.
+2. `npx wrangler login`, then `npx wrangler deploy`, in the Cloudflare account that has quantisuite.com. It makes the `connect` address by itself.
 3. Set what Box and ShareFile gave, as secrets: `npx wrangler secret put BOX_CLIENT_ID`, then `BOX_CLIENT_SECRET`, `SHAREFILE_CLIENT_ID` and `SHAREFILE_CLIENT_SECRET`. They can also be typed in under the Worker's Settings in the Cloudflare dashboard. Until a service has both of its own, its page says it isn't ready.
 4. Name the ones that are ready in `quanticlip.signInPlaces` in `gradle.properties`, so the app offers them.

@@ -45,6 +45,10 @@ export default {
     const [, a, b, ...more] = url.pathname.split('/');
     try {
       if (more.length) return page('Page not found', '', 404);
+      // Far above what a whole office behind one address needs; it only stops someone hammering the service.
+      if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' })).success) {
+        return request.method === 'POST' && !ID.test(b ?? '') ? json({ error: 'busy' }, 429) : page('Too many tries', 'Wait a minute, then try again.', 429);
+      }
       if (a === 'back' && NAMES[b] && request.method === 'GET') return await back(b, request, url, env);
       if (NAMES[a] && ID.test(b ?? '')) return await start(a, b, request, url, env);
       if (request.method === 'POST') {
@@ -186,6 +190,7 @@ function number(id) {
 }
 
 async function body(request) {
+  if (Number(request.headers.get('content-length')) > 10_000) throw new Bad(413, 'too long');
   const text = await request.text();
   if (text.length > 10_000) throw new Bad(413, 'too long');
   try { const j = JSON.parse(text); if (j && typeof j === 'object') return j; } catch { /* below */ }

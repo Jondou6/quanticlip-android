@@ -6,7 +6,8 @@ import { Miniflare, Response } from 'miniflare';
 const HERE = 'https://connect.quantisuite.com';
 let mf; let calls; let answer;
 const keys = { BOX_CLIENT_ID: 'boxid', BOX_CLIENT_SECRET: 'boxsecret', SHAREFILE_CLIENT_ID: 'sfid', SHAREFILE_CLIENT_SECRET: 'sfsecret' };
-const make = (bindings) => new Miniflare({
+const make = (bindings, more = {}) => new Miniflare({
+  ...more,
   modules: true, scriptPath: new URL('worker.js', import.meta.url).pathname, compatibilityDate: '2026-07-01', bindings,
   durableObjects: { HANDOFF: { className: 'Handoff', useSQLite: true } },
   // Stands in for Box and ShareFile.
@@ -116,4 +117,13 @@ test('odd requests are turned away', async () => {
 test('without its keys a service says it isn\'t ready', async () => {
   const bare = make({});
   try { assert.equal((await go(`/box/${device().id}`, {}, bare)).status, 503); } finally { await bare.dispose(); }
+});
+
+test('hammering is slowed down, one internet address at a time', async () => {
+  const small = make(keys, { ratelimits: { LIMIT: { namespace_id: '1', simple: { limit: 2, period: 60 } } } });
+  const ask = (ip) => go('/wait', { method: 'POST', body: JSON.stringify({ secret: device().secret }), headers: { 'cf-connecting-ip': ip } }, small);
+  try {
+    assert.deepEqual([(await ask('1.1.1.1')).status, (await ask('1.1.1.1')).status, (await ask('1.1.1.1')).status], [202, 202, 429]);
+    assert.equal((await ask('2.2.2.2')).status, 202);
+  } finally { await small.dispose(); }
 });

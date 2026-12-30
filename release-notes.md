@@ -12,6 +12,6 @@ Tested: build, unit tests, and the crash repair and trim checks. The full UI tou
 
 Recording and playback were also checked on a real Hisense Android TV. Not yet tested on a real Fire tablet or Fire TV, or on a real Lenovo tablet. Saving to the cloud was tested with a pretend Dropbox and a real QuantiLink test server, not yet with a real Dropbox account or from a real TV.
 
-A live GoToMeeting call was tested on iPhone, not yet on Android. Android doesn't let screen recorders capture the other people in most meeting apps; your microphone is always recorded.
+A live GoToMeeting call was tested on iPhone, not yet on Android. Android doesn't let screen recorders capture the other people in most meeting apps; your own microphone is recorded, and is on by default.
 
 Needs Android 10 or later. Recordings stay on your device unless you choose to save them to Dropbox or QuantiLink, which is the only thing the internet permission is used for.

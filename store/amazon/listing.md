@@ -64,17 +64,20 @@ Phone calls, and the other people in most meeting apps, aren't shared with scree
 
 **Category:** Productivity
 
-**Content rating:** No mature content. It does not collect location or personal data. Users don't talk to each other in the app.
+**Content rating:** No mature content. It does not collect location. Recordings leave the device only if the person connects a service under Save to. Users don't talk to each other in the app.
 
 ## Privacy
 
-- **Privacy policy:** QuantiClip's privacy policy on quantisuite.com.
-  - Before submitting, check that it covers Android and the internet access used by Save to.
+- **Privacy policy:** https://quantisheet.com/quanticlip/privacy
+  - Before submitting, check that the version covering Save to is live there. The earlier one says nothing is ever sent.
 - What the app uses, and why:
   - **Microphone:** records your voice with the screen. You can turn it off with a switch.
   - **Screen capture:** Android asks every time a recording starts.
   - **Notifications:** shows the recording control while a recording is running.
-  - **Internet:** used only when you pick Dropbox or QuantiLink under Save to. Recordings go straight from the device to the service you chose. Nothing is sent to Quanti.
+  - **Internet:** used only when you pick Dropbox or QuantiLink under Save to. Recordings go straight from the device to the service you chose. Dropbox recordings never reach us. QuantiLink is our own service, so recordings saved there are sent to us.
+- **Amazon's privacy questionnaire:** answer Yes to collecting user data, because recordings can be saved to QuantiLink, which we run.
+  - Collected, for app functionality: videos, voice or sound recordings, files and docs (file names), and user IDs (the QuantiLink access key).
+  - Transferred to a third party: No. Recordings go to Dropbox only when the person chooses it, which Amazon leaves out.
 - No ads. No analytics. No accounts. No in-app purchases.
 
 ## Images (in this folder)

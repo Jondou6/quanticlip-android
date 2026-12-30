@@ -1,0 +1,19 @@
+name: Checks
+# Lean standing rules on every pull request: no secrets, no real customer names, and the Quanti branding intact. Takes seconds.
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: No secrets or customer names
+        env:
+          PILOT_NAMES: ${{ secrets.PILOT_NAMES }}
+        run: bash tools/pr-check.sh "origin/${{ github.base_ref }}"
+      - name: Quanti branding (name, icon, TV banner)
+        run: pip install -q pillow && bash tools/brand-check.sh

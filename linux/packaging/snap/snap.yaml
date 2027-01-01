@@ -1,0 +1,22 @@
+name: quanticlip
+title: QuantiClip
+version: '@VERSION@'
+summary: Record meetings, take screenshots and make guides
+description: |
+  QuantiClip records your screen with the computer's sound and your microphone, and saves it as an ordinary MP4 file on your computer. It takes screenshots you can mark up, and turns the clicks of a task into a written guide with pictures.
+
+  To record your microphone, allow it once: snap connect quanticlip:audio-record
+base: core22
+architectures: [amd64]
+confinement: strict
+grade: devel
+license: Proprietary
+slots:
+  bus: { interface: dbus, bus: session, name: com.quantisuite.QuantiClip }
+apps:
+  quanticlip:
+    command: launch.sh
+    desktop: meta/gui/quanticlip.desktop
+    common-id: com.quantisuite.QuantiClip
+    slots: [bus]
+    plugs: [desktop, desktop-legacy, wayland, x11, audio-playback, audio-record, home, removable-media, network, screen-inhibit-control]

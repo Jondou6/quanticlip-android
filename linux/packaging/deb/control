@@ -1,0 +1,16 @@
+Package: quanticlip
+Version: @VERSION@
+Architecture: amd64
+Maintainer: QuantiSuite <support@quantisheet.com>
+Installed-Size: @SIZE@
+Section: video
+Priority: optional
+Depends: libc6 (>= 2.35), libgtk-3-0 (>= 3.24.20) | libgtk-3-0t64, libpulse0, libx11-6, libxext6, libxi6, libxfixes3, libxcomposite1, libatspi2.0-0 (>= 2.44) | libatspi2.0-0t64, libfontconfig1
+Recommends: libpipewire-0.3-0 | libpipewire-0.3-0t64, xdg-desktop-portal, pulseaudio | pipewire-pulse
+Homepage: https://quantisuite.com
+Description: record meetings, take screenshots and make guides
+ QuantiClip records the screen with the computer's sound and the microphone,
+ and saves an ordinary MP4 file. Recordings survive a crash or a power cut.
+ .
+ It also takes screenshots that can be marked up, and turns the clicks of a
+ task into a written guide with pictures.

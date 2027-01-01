@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=QuantiClip
+GenericName=Screen Recorder
+Comment=Record meetings, take screenshots and make step-by-step guides
+Exec=quanticlip
+Icon=com.quantisuite.QuantiClip
+Terminal=false
+Categories=AudioVideo;Recorder;
+Keywords=screen;record;meeting;screenshot;capture;guide;tutorial;
+StartupNotify=true
+StartupWMClass=quanticlip
+Actions=Record;Snap;
+
+[Desktop Action Record]
+Name=Start or Stop Recording
+Exec=quanticlip --record
+
+[Desktop Action Snap]
+Name=Take a Screenshot
+Exec=quanticlip --snap

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.quantisuite.QuantiClip</id>
+  <name>QuantiClip</name>
+  <summary>Record meetings, take screenshots and make guides</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer id="com.quantisuite"><name>QuantiSuite</name></developer>
+  <description>
+    <p>QuantiClip records your screen with the computer's sound and your microphone, and saves it as an ordinary MP4 file on your computer.</p>
+    <ul>
+      <li>Record a screen, a window or an area, with settings ready for meetings and tutorials</li>
+      <li>Recordings survive a crash or a power cut</li>
+      <li>Take screenshots and add arrows, text, numbers and blur</li>
+      <li>Click through a task and get a written guide with pictures, as Word, PDF or a web page</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.quantisuite.QuantiClip.desktop</launchable>
+  <url type="homepage">https://quantisuite.com</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.1.1" date="2026-12-29"/><release version="0.1.0" date="2026-12-29"/></releases>
+</component>

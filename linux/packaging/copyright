@@ -1,0 +1,10 @@
+QuantiClip for Linux
+Copyright 2026 QuantiSuite. All rights reserved.
+
+It includes:
+  Inter, a typeface by The Inter Project Authors (SIL Open Font License 1.1)
+  libvpx by The WebM Project authors (BSD 3-Clause), for VP9 video
+  bzip2 by Julian Seward (bzip2 licence)
+  libavcodec-qc and libavutil-qc: FFmpeg 7.1 with only its AAC parts, unchanged, under the LGPL 2.1 or later. They are separate files that can be replaced. Source: https://github.com/FFmpeg/FFmpeg/tree/n7.1
+QuantiClip does not include an H.264 encoder. If the user asks for it, it downloads Cisco's own binary from Cisco; the terms of that binary are below.
+The AppImage and the snap also carry the system libraries they need, unchanged, from Ubuntu 22.04. Their licences are in the "libraries" folder next to this file.
